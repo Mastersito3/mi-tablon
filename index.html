@@ -471,7 +471,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
           <button type="button" data-q="clear">Sin fecha</button>
         </div>
         <div class="row2">
-          <label>Avisarme
+          <label>Primer aviso
             <select id="eAlert">
               <option value="0">A la hora</option>
               <option value="10">10 min antes</option>
@@ -482,6 +482,20 @@ body:not([data-screen="board"]) .slip { display: none !important; }
               <option value="none">Sin aviso</option>
             </select>
           </label>
+          <label>Segundo aviso
+            <select id="eAlert2">
+              <option value="none">Ninguno</option>
+              <option value="0">A la hora</option>
+              <option value="10">10 min antes</option>
+              <option value="30">30 min antes</option>
+              <option value="60">1 hora antes</option>
+              <option value="120">2 horas antes</option>
+              <option value="1440">1 día antes</option>
+              <option value="2880">2 días antes</option>
+            </select>
+          </label>
+        </div>
+        <div class="row2">
           <label>Repetir
             <select id="eRepeat">
               <option value="">No se repite</option>
@@ -606,7 +620,13 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     if (min === 0) return "Aviso a la hora";
     if (min < 60) return `Aviso ${min} min antes`;
     if (min < 1440) return `Aviso ${min / 60} h antes`;
-    return "Aviso 1 día antes";
+    return min === 1440 ? "Aviso 1 día antes" : `Aviso ${Math.round(min / 1440)} días antes`;
+  }
+  function shortBefore(min) { return min === 0 ? "a la hora" : min < 60 ? `${min} min antes` : min < 1440 ? `${min / 60} h antes` : min === 1440 ? "1 día antes" : `${Math.round(min / 1440)} días antes`; }
+  function alertsLabel(a1, a2) {
+    const xs = [...new Set([a1, a2].filter((x) => typeof x === "number"))].sort((a, b) => b - a);
+    if (xs.length < 2) return alertLabel(xs.length ? xs[0] : null);
+    return "Avisos: " + shortBefore(xs[0]).replace(/ antes$/, "") + " y " + shortBefore(xs[1]);
   }
   function nextRepeat(t, rep) {
     const d = new Date(t);
@@ -618,10 +638,15 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     } while (d.getTime() <= Date.now());
     return d.getTime();
   }
-  const remindFor = (when, alertBefore) => (when == null || alertBefore == null) ? null : when - alertBefore * MIN;
+  // Horas de los avisos (hasta dos por post-it). El primero que toca es el siguiente que aún no ha pasado.
+  const alertTimes = (when, a1, a2) => when == null ? [] : [...new Set([a1, a2].filter((x) => typeof x === "number" && x >= 0).map((x) => when - x * MIN))].sort((a, b) => a - b);
+  function remindFor(when, a1, a2) {
+    const ts = alertTimes(when, a1, a2);
+    return ts.length ? ts.find((t) => t > Date.now()) ?? ts[ts.length - 1] : null;
+  }
   function advance(it) {
     const nextAt = nextRepeat(whenOf(it), it.repeat);
-    return { ...it, at: nextAt, remindAt: remindFor(nextAt, it.alertBefore), notifiedAt: null };
+    return { ...it, at: nextAt, remindAt: remindFor(nextAt, it.alertBefore, it.alert2), notifiedAt: null };
   }
   function hash(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); }
 
@@ -767,7 +792,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
   function reminderText(it) {
     const w = whenOf(it);
     let s = (it.kind === "cita" ? "Cita: " : "") + it.title;
-    if (w && it.alertBefore) s += " · " + relWhen(w);
+    if (w && w - Date.now() > MIN) s += " · " + relWhen(w);
     if (it.place) s += " · " + it.place;
     return s;
   }
@@ -786,8 +811,9 @@ body:not([data-screen="board"]) .slip { display: none !important; }
         if (!API && swReg && Notification.permission === "granted") { try { swReg.showNotification(it.title, { body: reminderText(it), tag: it.id, icon: "icons/icon-192.png" }); } catch {} }
       }
       if (!API) {
-        const w = whenOf(it);
-        await store.save(it.repeat && w && w <= now ? advance(it) : { ...it, notifiedAt: it.remindAt });
+        const w = it.at ?? null, later = alertTimes(w, it.alertBefore, it.alert2).filter((t) => t > it.remindAt);
+        if (later.length) await store.save({ ...it, remindAt: later[0], notifiedAt: it.remindAt });
+        else await store.save(it.repeat && w && w <= now ? advance(it) : { ...it, notifiedAt: it.remindAt });
       }
     }
     updateBadge();
@@ -1021,7 +1047,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     const foot = document.createElement("div"); foot.className = "foot";
     const al = document.createElement("span"); al.className = "alarm";
     if (late) al.textContent = (it.kind === "cita" ? "Fue hace " : "Atrasado ") + relAgo(now - w);
-    else if (it.kind !== "nota" && w) al.textContent = alertLabel(it.alertBefore) + (it.repeat ? " · " + repeatLabel[it.repeat] : "");
+    else if (it.kind !== "nota" && w) al.textContent = alertsLabel(it.alertBefore, it.alert2) + (it.repeat ? " · " + repeatLabel[it.repeat] : "");
     const done = document.createElement("button"); done.type = "button"; done.className = "done-btn"; done.innerHTML = tickSvg;
     done.setAttribute("aria-label", it.done ? "Volver a poner pendiente" : "Marcar como hecho");
     done.onclick = () => toggleDone(it);
@@ -1041,12 +1067,12 @@ body:not([data-screen="board"]) .slip { display: none !important; }
 
   function addExamples() {
     const ex = [
-      { kind: "cita", title: "Ejemplo: cita médica", place: "Centro de salud", at: at(2, 10, 30), alertBefore: 60, notes: "Llevar la tarjeta sanitaria" },
+      { kind: "cita", title: "Ejemplo: cita médica", place: "Centro de salud", at: at(2, 10, 30), alertBefore: 60, alert2: 1440, notes: "Llevar la tarjeta sanitaria" },
       { kind: "tarea", title: "Ejemplo: beber agua", at: Date.now() + 2 * MIN, alertBefore: 0 },
       { kind: "tarea", title: "Ejemplo: sacar la basura", at: at(0, 21) > Date.now() ? at(0, 21) : at(1, 21), alertBefore: 0, repeat: "daily" },
       { kind: "nota", title: "Ejemplo: lista de la compra", notes: "Pan\nLeche\nHuevos" },
     ];
-    for (const x of ex) store.save({ id: store.newId(), notes: "", place: "", repeat: "", done: false, createdAt: Date.now(), notifiedAt: null, at: null, alertBefore: null, color: DEFAULT_COLOR[x.kind], ...x, remindAt: remindFor(x.at ?? null, x.alertBefore ?? null) });
+    for (const x of ex) store.save({ id: store.newId(), notes: "", place: "", repeat: "", done: false, createdAt: Date.now(), notifiedAt: null, at: null, alertBefore: null, color: DEFAULT_COLOR[x.kind], ...x, remindAt: remindFor(x.at ?? null, x.alertBefore ?? null, x.alert2 ?? null) });
     toast("Ejemplos clavados", "«Beber agua» te avisará en 2 minutos. Quítalos cuando quieras.");
   }
 
@@ -1059,7 +1085,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     $("whenWrap").hidden = k === "nota";
     $("eTitle").placeholder = { tarea: "Llamar al dentista", cita: "Cita con el médico", nota: "Ideas para el finde" }[k];
     if (!keepColor) setColor(DEFAULT_COLOR[k]);
-    if (k === "cita" && !$("eDate").value) { $("eDate").value = toDateInput(at(1, 0)); $("eTime").value = "10:00"; $("eAlert").value = "60"; }
+    if (k === "cita" && !$("eDate").value) { $("eDate").value = toDateInput(at(1, 0)); $("eTime").value = "10:00"; $("eAlert").value = "60"; $("eAlert2").value = "1440"; }
   }
   function setColor(c) {
     color = c;
@@ -1093,6 +1119,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     $("eTime").value = w ? toTimeInput(w) : "";
     const ab = src ? (src.alertBefore === undefined ? (src.remindAt != null ? 0 : null) : src.alertBefore) : 0;
     $("eAlert").value = ab === null ? "none" : String(ab);
+    $("eAlert2").value = typeof src?.alert2 === "number" ? String(src.alert2) : "none";
     $("eRepeat").value = src?.repeat || "";
     setKind(src?.kind || "tarea", !!src);
     if (src) setColor(src.color || DEFAULT_COLOR[src.kind || "tarea"]);
@@ -1106,9 +1133,10 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     const title = $("eTitle").value.trim(); if (!title || !state.store) return;
     const w = kind === "nota" ? null : fromInputs($("eDate").value, $("eTime").value || "09:00");
     const alertBefore = w == null || $("eAlert").value === "none" ? null : Number($("eAlert").value);
-    const remindAt = remindFor(w, alertBefore);
+    const alert2 = w == null || alertBefore == null || $("eAlert2").value === "none" ? null : Number($("eAlert2").value);
+    const remindAt = remindFor(w, alertBefore, alert2);
     const base = editing || { id: store.newId(), createdAt: Date.now(), done: false, notifiedAt: null };
-    const item = { ...base, kind, title, place: kind === "cita" ? $("ePlace").value.trim() : "", notes: $("eNotes").value.trim(), at: w, alertBefore, remindAt, repeat: w ? $("eRepeat").value : "", color, notifiedAt: editing && editing.remindAt === remindAt ? editing.notifiedAt : null };
+    const item = { ...base, kind, title, place: kind === "cita" ? $("ePlace").value.trim() : "", notes: $("eNotes").value.trim(), at: w, alertBefore, alert2, remindAt, repeat: w ? $("eRepeat").value : "", color, notifiedAt: editing && editing.remindAt === remindAt ? editing.notifiedAt : null };
     store.save(item);
     $("editor").close();
     if (!editing && remindAt && remindAt > Date.now()) toast("Clavado", "Te aviso " + relWhen(remindAt) + ".");
@@ -1231,7 +1259,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     rows.push("QUÉ ........ " + up(r.title));
     if (r.kind !== "nota") rows.push("CUÁNDO ..... " + (r.at ? up(fmtShort.format(r.at)) + " " + fmtTime.format(r.at) : "SIN FECHA"));
     if (r.place) rows.push("DÓNDE ...... " + up(r.place));
-    if (r.at) rows.push("AVISO ...... " + up(alertLabel(r.alertBefore).replace(/^Aviso /, "")));
+    if (r.at) rows.push("AVISO ...... " + up(alertsLabel(r.alertBefore, r.alert2).replace(/^Avisos?:? /, "")));
     if (r.repeat) rows.push("REPITE ..... " + up(repeatLabel[r.repeat]));
     if (r.notes) rows.push("NOTAS ...... " + up(r.notes));
     rows.push("", "¿LO CLAVO EN EL TABLÓN? [S/N]");
@@ -1400,7 +1428,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
   $("pinIt").onclick = () => {
     const d = crt.draft; if (!d) return;
     const { id, ...rest } = d;
-    const remindAt = remindFor(d.at ?? null, d.alertBefore ?? null);
+    const remindAt = remindFor(d.at ?? null, d.alertBefore ?? null, d.alert2 ?? null);
     store.save({ ...rest, id: store.newId(), done: false, remindAt, notifiedAt: null });
     clearDraft("> S\nCLAVADO." + (remindAt ? " TE AVISO " + relWhen(remindAt).toUpperCase() + "." : ""));
   };

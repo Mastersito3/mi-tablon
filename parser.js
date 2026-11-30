@@ -60,12 +60,19 @@
     let alertBefore = null;
     let m = cut(re("[,.]?\\s*(y\\s+)?(av[ií]same|recu[eé]rda(me|melo)|av[ií]sa)\\s+(justo\\s+)?(a la hora|en el momento)\\b>"));
     if (m) alertBefore = 0;
-    m = cut(re("[,.]?\\s*(y\\s+)?((av[ií]same|recu[eé]rda(me|melo)|av[ií]sa|con)\\s+)?(" + N + "\\s+|el\\s+|la\\s+)?(minutos?|min|horas?|d[ií]as?)\\s+antes\\b>"));
-    if (m) {
+    // Puede haber dos: «avísame un día antes y una hora antes».
+    const antes = [];
+    if (alertBefore === 0) antes.push(0);
+    for (let k = 0; k < 2; k++) {
+      m = cut(re("[,.]?\\s*(y\\s+)?((av[ií]same|recu[eé]rda(me|melo)|av[ií]sa|con|otro|otra)\\s+)?(" + N + "\\s+|el\\s+|la\\s+)?(minutos?|min|horas?|d[ií]as?)\\s+antes\\b>"));
+      if (!m) break;
       const word = m[6];
       const n = word ? num(word) : 1;
-      alertBefore = Math.round(unitMs(m[7], n, word) / 60e3);
+      antes.push(Math.round(unitMs(m[7], n, word) / 60e3));
     }
+    let alert2 = null;
+    if (antes.length) { antes.sort((a, b) => a - b); alertBefore = antes[0]; alert2 = antes.length > 1 && antes[1] !== antes[0] ? antes[1] : null; }
+    const saidAlert = antes.length > 0;
     cut(re("[,.]?\\s*(y\\s+)?av[ií]same\\b>"));
 
     // ---- Repetición
@@ -157,7 +164,9 @@
       }
     }
     if (at != null && alertBefore == null) alertBefore = kind === "cita" ? 60 : 0;
-    if (at == null) { alertBefore = null; repeat = ""; }
+    // Las citas llevan dos avisos: el día antes y el que se haya dicho (si no se dijo nada, una hora antes).
+    if (at != null && kind === "cita" && alert2 == null && alertBefore < 1440 && !(saidAlert && antes.length > 1)) alert2 = 1440;
+    if (at == null) { alertBefore = null; alert2 = null; repeat = ""; }
 
     // ---- Lugar
     let place = "";
@@ -180,7 +189,7 @@
     t = t.charAt(0).toUpperCase() + t.slice(1);
     if (t.length > 120) { notes = notes || original; t = t.slice(0, 117) + "…"; }
 
-    return { kind, title: t, place, at, alertBefore, repeat, notes };
+    return { kind, title: t, place, at, alertBefore, alert2, repeat, notes };
   }
 
   const api = { parse };

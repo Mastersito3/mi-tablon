@@ -148,7 +148,7 @@ function messageFor(it, tz) {
   const fmt = new Intl.DateTimeFormat("es-ES", { timeZone: tz || "Europe/Madrid", hour: "2-digit", minute: "2-digit" });
   const dayFmt = new Intl.DateTimeFormat("es-ES", { timeZone: tz || "Europe/Madrid", weekday: "long", day: "numeric", month: "long" });
   let body = "";
-  if (when && it.alertBefore) {
+  if (when && when - Date.now() > MIN) {
     const sameDay = dayFmt.format(new Date(when)) === dayFmt.format(new Date());
     body = (sameDay ? "Hoy a las " : dayFmt.format(new Date(when)) + " a las ") + fmt.format(new Date(when));
   } else if (when) body = "Ahora, " + fmt.format(new Date(when));
@@ -167,19 +167,36 @@ async function sendDue(env) {
   ).bind(now).all();
   for (const row of results) {
     const it = JSON.parse(row.data);
-    if (!it.done && now - row.remind_at < 12 * HOUR) {
+    const R = row.remind_at, when = it.at ?? null;
+    const alerts = when == null ? [R] : alertTimes(it, when);
+    // Si en los datos remindAt no coincide con R, es la marca de «ya pasó, toca la siguiente vez»: no se avisa.
+    if (!it.done && it.remindAt === R && now - R < 12 * HOUR) {
       await pushToUser(env, row.user, messageFor(it, it.tz));
     }
-    // Marcar como avisado; si se repite, programar el siguiente.
-    let next = { ...it, notifiedAt: row.remind_at };
-    const when = it.at ?? it.remindAt;
-    if (!it.done && it.repeat && when && when <= now) {
-      const nextAt = nextRepeat(when, it.repeat, it.tz);
-      next = { ...it, at: nextAt, remindAt: nextAt == null || it.alertBefore == null ? null : nextAt - it.alertBefore * MIN, notifiedAt: null, updatedAt: now };
+    // Después: el siguiente aviso de la misma cita, o (si se repite) la siguiente vez.
+    let next = { ...it, notifiedAt: R }, col = R;
+    const later = alerts.filter((t) => t > R);
+    if (!it.done && later.length) {
+      next = { ...it, remindAt: later[0], notifiedAt: R, updatedAt: now }; col = later[0];
+    } else if (!it.done && it.repeat && when != null) {
+      if (when > R) col = when; // espera a que pase la hora y entonces pasa a la siguiente vez (sin avisar)
+      else {
+        const nextAt = nextRepeat(when, it.repeat, it.tz);
+        next = { ...it, at: nextAt, remindAt: firstAlert(it, nextAt), notifiedAt: null, updatedAt: now }; col = next.remindAt;
+      }
     }
     await env.DB.prepare("UPDATE items SET data = ?, remind_at = ?, notified_at = ?, updated_at = ? WHERE user = ? AND id = ?")
-      .bind(JSON.stringify(next), next.remindAt ?? null, next.notifiedAt ?? null, next.updatedAt || now, row.user, row.id).run();
+      .bind(JSON.stringify(next), col ?? null, col == null || col === next.remindAt ? next.notifiedAt ?? null : R, next.updatedAt || now, row.user, row.id).run();
   }
+}
+// Horas de los avisos de un post-it (puede tener dos: p. ej. un día antes y una hora antes).
+function alertTimes(it, when) {
+  return [...new Set([it.alertBefore, it.alert2].filter((x) => typeof x === "number" && x >= 0).map((x) => when - x * MIN))].sort((a, b) => a - b);
+}
+function firstAlert(it, when) {
+  if (when == null) return null;
+  const ts = alertTimes(it, when);
+  return ts.length ? ts.find((t) => t > Date.now()) ?? ts[ts.length - 1] : null;
 }
 
 // ---------- Resumen de cada mañana ----------
