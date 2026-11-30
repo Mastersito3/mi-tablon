@@ -10,6 +10,7 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS items_due ON items (remind_at)`,
   `CREATE TABLE IF NOT EXISTS subs (endpoint TEXT PRIMARY KEY, user TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at INTEGER)`,
   `CREATE TABLE IF NOT EXISTS config (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS cal_keys (key TEXT PRIMARY KEY, user TEXT NOT NULL UNIQUE, created_at INTEGER)`,
 ];
 let schemaReady = null;
 function ensureSchema(env) {
@@ -180,6 +181,72 @@ async function sendDue(env) {
   }
 }
 
+// ---------- Calendario (suscripción .ics para el Calendario del iPhone) ----------
+function icsText(s) { return String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n"); }
+function icsDate(t) { return new Date(t).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, ""); }
+function icsLocal(t, tz) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+  return `${p.year}${p.month}${p.day}T${p.hour}${p.minute}${p.second}`;
+}
+function fold(line) {
+  // Las líneas de un .ics no deben pasar de 75 bytes: se parten y se sigue con un espacio.
+  const bytes = new TextEncoder().encode(line);
+  if (bytes.length <= 75) return line;
+  const out = []; let cur = "", curLen = 0, limit = 75;
+  for (const ch of line) {
+    const l = new TextEncoder().encode(ch).length;
+    if (curLen + l > limit) { out.push(cur); cur = " "; curLen = 1; limit = 75; }
+    cur += ch; curLen += l;
+  }
+  out.push(cur);
+  return out.join("\r\n");
+}
+function buildIcs(items) {
+  const now = icsDate(Date.now());
+  const lines = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Mi Tablon//ES", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    "X-WR-CALNAME:Mi Tablón", "X-WR-TIMEZONE:Europe/Madrid", "REFRESH-INTERVAL;VALUE=DURATION:PT15M", "X-PUBLISHED-TTL:PT15M",
+  ];
+  for (const it of items) {
+    const when = it.at ?? it.remindAt;
+    if (!when || it.kind === "nota" || it.done) continue;
+    const dur = it.kind === "cita" ? 60 : 30;
+    const prefix = it.kind === "cita" ? "📅 " : "📌 ";
+    lines.push("BEGIN:VEVENT");
+    lines.push("UID:" + it.id + "@mi-tablon");
+    lines.push("DTSTAMP:" + now);
+    lines.push("LAST-MODIFIED:" + icsDate(it.updatedAt || Date.now()));
+    const rr = { daily: "DAILY", weekly: "WEEKLY", monthly: "MONTHLY" }[it.repeat];
+    if (rr) {
+      // Las repeticiones van en hora local para que no se muevan con el cambio de hora.
+      let tz = it.tz || "Europe/Madrid";
+      try { new Intl.DateTimeFormat("en", { timeZone: tz }); } catch { tz = "Europe/Madrid"; }
+      lines.push(`DTSTART;TZID=${tz}:` + icsLocal(when, tz));
+      lines.push(`DTEND;TZID=${tz}:` + icsLocal(when + dur * MIN, tz));
+    } else {
+      lines.push("DTSTART:" + icsDate(when));
+      lines.push("DTEND:" + icsDate(when + dur * MIN));
+    }
+    lines.push("SUMMARY:" + icsText(prefix + it.title));
+    if (it.place) lines.push("LOCATION:" + icsText(it.place));
+    if (it.notes) lines.push("DESCRIPTION:" + icsText(it.notes));
+    if (rr) lines.push("RRULE:FREQ=" + rr);
+    lines.push("END:VEVENT");
+  }
+  lines.push("END:VCALENDAR");
+  return lines.map(fold).join("\r\n") + "\r\n";
+}
+async function calendarKey(env, user, renew) {
+  if (!renew) {
+    const row = await env.DB.prepare("SELECT key FROM cal_keys WHERE user = ?").bind(user).first();
+    if (row) return row.key;
+  }
+  const key = b64u(crypto.getRandomValues(new Uint8Array(24)));
+  await env.DB.prepare("INSERT INTO cal_keys (key, user, created_at) VALUES (?, ?, ?) ON CONFLICT (user) DO UPDATE SET key = excluded.key, created_at = excluded.created_at")
+    .bind(key, user, Date.now()).run();
+  return key;
+}
+
 // ---------- API ----------
 async function userFrom(req) {
   const m = (req.headers.get("authorization") || "").match(/^Bearer\s+([A-Za-z0-9_-]{24,128})$/);
@@ -191,6 +258,18 @@ async function handle(req, env) {
   const path = url.pathname.replace(/\/+$/, "");
   if (path === "" || path === "/") return json({ ok: true, app: "Mi Tablón · avisos" });
   if (path === "/api/vapid") return json({ key: (await vapid(env)).publicKey });
+
+  // Calendario: va sin cabecera de acceso (el Calendario del iPhone no puede mandarla);
+  // la protege una clave larga al azar que solo sirve para leer y que se puede cambiar.
+  const cm = path.match(/^\/cal\/([A-Za-z0-9_-]{24,64})\.ics$/);
+  if (cm) {
+    const row = await env.DB.prepare("SELECT user FROM cal_keys WHERE key = ?").bind(cm[1]).first();
+    if (!row) return new Response("No encontrado", { status: 404 });
+    const { results } = await env.DB.prepare("SELECT data FROM items WHERE user = ?").bind(row.user).all();
+    return new Response(buildIcs(results.map((r) => JSON.parse(r.data))), {
+      headers: { "content-type": "text/calendar; charset=utf-8", "cache-control": "no-cache", "content-disposition": "inline; filename=mi-tablon.ics" },
+    });
+  }
 
   const user = await userFrom(req);
   if (!user) return json({ error: "Falta el código del tablón" }, 401);
@@ -223,6 +302,10 @@ async function handle(req, env) {
     await env.DB.prepare("INSERT INTO subs (endpoint, user, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (endpoint) DO UPDATE SET user = excluded.user, p256dh = excluded.p256dh, auth = excluded.auth")
       .bind(endpoint, user, p256dh, auth, Date.now()).run();
     return json({ ok: true });
+  }
+  if (path === "/api/calendar" && (req.method === "GET" || req.method === "POST")) {
+    const key = await calendarKey(env, user, req.method === "POST");
+    return json({ url: url.origin + "/cal/" + key + ".ics" });
   }
   if (path === "/api/test" && req.method === "POST") {
     const statuses = await pushToUser(env, user, { title: "📌 Mi Tablón", body: "¡Funciona! Así te llegarán tus avisos.", tag: "prueba", url: "./" });

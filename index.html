@@ -520,6 +520,17 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     <div class="fields">
       <p class="s-text" id="sStatus"></p>
       <button type="button" class="btn" id="testBtn">Mandarme un aviso de prueba</button>
+      <div id="calWrap" class="fields">
+        <label>Calendario del iPhone</label>
+        <p class="s-text">Tus citas y post-its con fecha salen también en el Calendario del iPhone y se actualizan solos.</p>
+        <button type="button" class="btn ink" id="calAdd">Añadir al Calendario del iPhone</button>
+        <p class="s-text" id="calHelp" hidden>Si no se abre solo: Ajustes del iPhone › Calendario › Cuentas › Añadir cuenta › Otra › Añadir calendario suscrito, y pega este enlace:</p>
+        <input type="text" id="calUrl" readonly hidden>
+        <div class="row2" id="calBtns" hidden>
+          <button type="button" class="btn" id="calCopy">Copiar enlace</button>
+          <button type="button" class="btn" id="calNew">Cambiar enlace</button>
+        </div>
+      </div>
       <label>Código de tu tablón
         <input type="text" id="sCode" readonly>
       </label>
@@ -783,6 +794,8 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     $("sCode").value = token();
     $("sStatus").textContent = !API ? "Esta app aún no está conectada al servidor de avisos." : online ? "Conectado al servidor de avisos." : "Ahora mismo no hay conexión con el servidor de avisos.";
     $("testBtn").hidden = !API;
+    $("calWrap").hidden = !API;
+    $("calUrl").hidden = $("calHelp").hidden = $("calBtns").hidden = true;
     $("pasteWrap").hidden = true;
     $("settings").showModal();
   };
@@ -798,6 +811,21 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     await pull();
     if (swReg && Notification.permission === "granted") subscribe();
     toast("Tablón enlazado", "Ya ves el mismo tablón que en el otro dispositivo.");
+  };
+  // ---------- Calendario del iPhone ----------
+  async function calUrl(renew) {
+    const r = await api("/api/calendar", { method: renew ? "POST" : "GET", ...(renew ? { body: "{}" } : {}) });
+    $("calUrl").value = r.url; $("calUrl").hidden = $("calHelp").hidden = $("calBtns").hidden = false;
+    return r.url;
+  }
+  $("calAdd").onclick = async () => {
+    try { const u = await calUrl(false); location.href = u.replace(/^https?:/, "webcal:"); }
+    catch { toast("No se pudo", "Revisa la conexión e inténtalo otra vez."); }
+  };
+  $("calCopy").onclick = async () => { try { await navigator.clipboard.writeText($("calUrl").value); toast("Copiado", "Pégalo en Añadir calendario suscrito."); } catch { $("calUrl").select(); } };
+  $("calNew").onclick = async () => {
+    try { await calUrl(true); toast("Enlace cambiado", "El enlace anterior ya no sirve. Vuelve a añadir el calendario con este."); }
+    catch { toast("No se pudo", "Revisa la conexión."); }
   };
   $("testBtn").onclick = async () => {
     try {
