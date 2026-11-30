@@ -1,0 +1,1209 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mi Tablón</title>
+<meta name="theme-color" content="#6b4a2b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Mi Tablón">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script src="config.js"></script>
+<script src="parser.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=VT323&family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: un tablón de corcho a pantalla completa. Arriba, una tarjeta clavada con el título y el día;
+   debajo, los post-its clavados con chincheta, agrupados por cuándo toca cada cosa.
+   Estética de un solo mundo (corcho real), igual en tema claro y oscuro. */
+:root {
+  color-scheme: light;
+  padding-top: env(safe-area-inset-top, 0px);
+  --cork: #b98a5a;
+  --cork-dark: #8f6538;
+  --cork-light: #d3a774;
+  --frame: #6b4a2b;
+  --paper: #fbf8f1;
+  --ink: #2a2118;
+  --ink-soft: #5e5143;
+  --pen: #1f3a8a;
+  --alarm: #b42318;
+  --ok: #2f7d32;
+  --note-yellow: #fff08a;
+  --note-pink: #ffc2d4;
+  --note-blue: #bfe3ff;
+  --note-green: #c8f2b8;
+  --note-orange: #ffd29a;
+  --pin-red: #d62828;
+  --pin-blue: #2563eb;
+  --pin-green: #16a34a;
+  --pin-yellow: #eab308;
+  --font-hand: "Kalam", "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive;
+  --font-ui: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { min-height: 100%; }
+body {
+  margin: 0;
+  color: var(--ink);
+  font: 15px/1.45 var(--font-ui);
+  background-color: var(--cork);
+  background-image:
+    radial-gradient(circle at 20% 30%, rgb(255 255 255 / .10) 0 1.2px, transparent 1.6px),
+    radial-gradient(circle at 70% 80%, rgb(0 0 0 / .16) 0 1.4px, transparent 1.8px),
+    radial-gradient(circle at 40% 60%, rgb(0 0 0 / .10) 0 1px, transparent 1.4px),
+    radial-gradient(circle at 85% 15%, rgb(255 230 190 / .18) 0 1.6px, transparent 2px),
+    radial-gradient(ellipse at 50% 0%, var(--cork-light), transparent 70%),
+    radial-gradient(ellipse at 50% 120%, var(--cork-dark), transparent 60%);
+  background-size: 7px 7px, 11px 11px, 5px 5px, 13px 13px, 100% 100%, 100% 100%;
+  background-attachment: fixed;
+  box-shadow: inset 0 0 0 10px var(--frame), inset 0 0 0 12px #4e3520, inset 0 0 40px rgb(0 0 0 / .35);
+  padding-left: max(22px, env(safe-area-inset-left, 0px));
+  padding-right: max(22px, env(safe-area-inset-right, 0px));
+  padding-block: 26px 170px;
+}
+.wrap { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--pen); outline-offset: 3px; }
+
+/* ---------- Chincheta ---------- */
+.pin {
+  position: absolute; top: -9px; left: 50%; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgb(255 255 255 / .85) 0 2px, transparent 4px), radial-gradient(circle at 50% 50%, var(--pin, var(--pin-red)) 0 60%, color-mix(in srgb, var(--pin, var(--pin-red)) 65%, #000) 100%);
+  box-shadow: 2px 4px 4px rgb(0 0 0 / .35), inset -2px -2px 3px rgb(0 0 0 / .25);
+  z-index: 2;
+}
+.pin::after { content: ""; position: absolute; left: 9px; top: 17px; width: 2px; height: 5px; background: rgb(0 0 0 / .25); border-radius: 1px; filter: blur(.5px); }
+
+/* ---------- Cabecera ---------- */
+.head { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; }
+.card {
+  position: relative; background: var(--paper); padding: 16px 20px 14px; border-radius: 2px;
+  box-shadow: 0 2px 2px rgb(0 0 0 / .15), 0 10px 18px -6px rgb(0 0 0 / .4);
+  transform: rotate(-1.2deg); max-width: 100%;
+  background-image: repeating-linear-gradient(to bottom, transparent 0 25px, rgb(31 58 138 / .13) 25px 26px);
+  background-position: 0 40px;
+}
+.card .pin { left: 24px; margin-left: 0; }
+.card .pin.r { left: auto; right: 24px; --pin: var(--pin-blue); }
+h1 { font: 700 clamp(30px, 6vw, 42px)/1 var(--font-hand); margin: 4px 0 2px; color: var(--ink); }
+.today { font: 400 18px/1.3 var(--font-hand); color: var(--pen); }
+.status { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.tag { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 3px; background: rgb(42 33 24 / .07); color: var(--ink-soft); white-space: nowrap; }
+.tag.on { color: var(--ok); }
+.tag.off { color: var(--alarm); }
+
+/* Pestañas de cinta adhesiva */
+nav.tabs { display: flex; gap: 8px; flex-wrap: wrap; align-self: flex-end; }
+nav.tabs button {
+  border: 0; padding: 7px 14px; font: 700 15px/1 var(--font-hand); color: var(--ink);
+  background: rgb(250 244 226 / .78); clip-path: polygon(3% 0, 97% 4%, 100% 50%, 96% 100%, 2% 96%, 0 48%);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .2);
+}
+nav.tabs button[aria-selected="true"] { background: var(--note-yellow); transform: translateY(-2px); }
+nav.tabs .n { font-family: var(--font-ui); font-size: 11px; font-weight: 700; margin-left: 4px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+
+/* Avisos de instalación / permisos */
+.slip { position: relative; background: var(--paper); padding: 12px 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; box-shadow: 0 6px 14px -6px rgb(0 0 0 / .45); transform: rotate(.4deg); max-width: 640px; }
+.slip p { margin: 0; flex: 1 1 240px; min-width: 0; font-size: 14px; }
+.btn { border: 2px solid var(--ink); background: var(--paper); border-radius: 6px; padding: 7px 14px; font-weight: 700; }
+.btn.ink { background: var(--ink); color: var(--paper); }
+.btn.small { padding: 4px 10px; font-size: 13px; }
+.btn.danger { border-color: var(--alarm); color: var(--alarm); }
+
+/* ---------- Secciones del tablón ---------- */
+.board { display: flex; flex-direction: column; gap: 26px; }
+.section-label {
+  display: inline-block; font: 700 17px/1 var(--font-hand); padding: 6px 16px 5px; margin-bottom: 18px;
+  background: rgb(240 232 210 / .9); color: var(--ink); transform: rotate(-1deg);
+  clip-path: polygon(0 8%, 4% 0, 96% 6%, 100% 0, 98% 100%, 3% 94%);
+}
+.section-label.late { color: var(--alarm); }
+.notes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 28px 22px; }
+
+/* ---------- Post-it ---------- */
+.note {
+  position: relative; min-height: 165px; padding: 18px 14px 12px; display: flex; flex-direction: column; gap: 6px;
+  background: var(--c, var(--note-yellow));
+  background-image: linear-gradient(170deg, rgb(255 255 255 / .35), transparent 40%), linear-gradient(to top, rgb(0 0 0 / .05), transparent 30%);
+  box-shadow: 0 1px 1px rgb(0 0 0 / .12), 3px 10px 14px -6px rgb(0 0 0 / .45);
+  transform: rotate(var(--r, 0deg)); transition: transform .15s ease;
+  border-radius: 1px 1px 18px 1px / 1px 1px 6px 1px;
+  min-width: 0;
+}
+.note:hover { transform: rotate(0deg) scale(1.03); z-index: 3; }
+.note .when { font: 700 11.5px/1.2 var(--font-ui); text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); display: flex; gap: 6px; flex-wrap: wrap; }
+.note .when .k { color: var(--ink); }
+.note .when .t { font-variant-numeric: tabular-nums; }
+.note.late .when .t { color: var(--alarm); }
+.note h3 { margin: 0; font: 700 21px/1.15 var(--font-hand); overflow-wrap: anywhere; color: var(--ink); }
+.note .place { font: 400 16px/1.2 var(--font-hand); color: var(--pen); overflow-wrap: anywhere; }
+.note .txt { font: 400 16px/1.3 var(--font-hand); color: var(--ink-soft); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.note .foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 6px; }
+.note .alarm { font-size: 11.5px; font-weight: 600; color: var(--ink-soft); min-width: 0; }
+.note.late .alarm { color: var(--alarm); }
+.note .open { position: absolute; inset: 0; background: transparent; border: 0; z-index: 1; border-radius: inherit; }
+.note .done-btn { position: relative; z-index: 2; border: 2px solid var(--ink); background: rgb(255 255 255 / .5); border-radius: 50%; width: 30px; height: 30px; display: grid; place-items: center; padding: 0; flex: none; }
+.note .done-btn svg { width: 15px; height: 15px; opacity: .15; }
+.note .done-btn:hover svg { opacity: .6; }
+.note.done { opacity: .72; }
+.note.done h3 { text-decoration: line-through; text-decoration-thickness: 2px; }
+.note.done .done-btn { background: var(--ok); border-color: var(--ok); }
+.note.done .done-btn svg { opacity: 1; }
+.note.done .done-btn svg path { stroke: #fff; }
+
+/* El bloc para crear un post-it nuevo */
+.pad {
+  position: relative; min-height: 165px; border: 0; padding: 0; background: var(--note-yellow);
+  box-shadow: 0 1px 1px rgb(0 0 0 / .12), 2px 3px 0 -1px #f5e070, 4px 6px 0 -2px #ebd45e, 6px 14px 14px -6px rgb(0 0 0 / .45);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; transform: rotate(-1.5deg);
+  font: 700 22px/1.1 var(--font-hand); color: var(--ink);
+}
+.pad .plus { font: 700 46px/1 var(--font-hand); color: var(--pen); }
+.pad small { font: 400 15px/1.2 var(--font-hand); color: var(--ink-soft); }
+.pad:hover { transform: rotate(0deg) scale(1.03); }
+
+.empty-slip { position: relative; background: var(--paper); padding: 22px 20px 18px; max-width: 420px; transform: rotate(1deg); box-shadow: 0 8px 16px -6px rgb(0 0 0 / .45); font: 400 18px/1.35 var(--font-hand); }
+.empty-slip b { display: block; font-size: 22px; margin-bottom: 4px; }
+.empty-slip .btn { margin-top: 10px; font-family: var(--font-ui); font-size: 14px; }
+
+/* Botón flotante */
+.fab {
+  position: fixed; right: calc(22px + env(safe-area-inset-right, 0px)); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); z-index: 20;
+  width: 64px; height: 64px; border-radius: 50%; border: 0; background: var(--pin-red); color: #fff; font: 700 36px/1 var(--font-ui);
+  box-shadow: 0 6px 14px rgb(0 0 0 / .45), inset -4px -4px 8px rgb(0 0 0 / .25), inset 4px 4px 8px rgb(255 255 255 / .25);
+}
+
+/* ---------- Editor: una hoja grande ---------- */
+dialog { border: 0; padding: 0; background: transparent; width: min(520px, calc(100vw - 28px)); max-height: calc(100dvh - 28px); overflow: visible; }
+dialog::backdrop { background: rgb(30 18 8 / .55); }
+.sheet { position: relative; background: var(--c, var(--note-yellow)); padding: 24px 20px 18px; box-shadow: 0 20px 40px -10px rgb(0 0 0 / .6); max-height: calc(100dvh - 28px); overflow-y: auto; }
+.sheet .pin { top: -8px; }
+.sheet h2 { margin: 0 0 12px; font: 700 26px/1.1 var(--font-hand); }
+.kinds { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.kinds button, .quick button, .colors button { border: 2px solid var(--ink); background: rgb(255 255 255 / .45); border-radius: 999px; padding: 4px 12px; font-weight: 600; font-size: 14px; }
+.kinds button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.fields { display: flex; flex-direction: column; gap: 10px; }
+.fields label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); min-width: 0; }
+.fields input, .fields select, .fields textarea { font: 400 18px/1.3 var(--font-hand); color: var(--ink); background: rgb(255 255 255 / .55); border: 0; border-bottom: 2px solid rgb(42 33 24 / .35); border-radius: 4px 4px 0 0; padding: 7px 9px; width: 100%; min-width: 0; }
+.fields input[type=date], .fields input[type=time], .fields select { font: 500 15px/1.3 var(--font-ui); }
+.fields textarea { min-height: 80px; resize: vertical; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.quick { display: flex; gap: 6px; flex-wrap: wrap; }
+.quick button { font-size: 13px; padding: 3px 10px; }
+.colors { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.colors button { width: 30px; height: 30px; padding: 0; border-radius: 4px; background: var(--sw); }
+.colors button[aria-pressed="true"] { outline: 3px solid var(--ink); outline-offset: 2px; }
+.actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+.actions > div { display: flex; gap: 8px; }
+
+/* Avisos dentro de la página: notitas */
+.toasts { position: fixed; left: max(22px, env(safe-area-inset-left, 0px)); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 12px; z-index: 30; max-width: min(340px, calc(100vw - 120px)); }
+.toast { position: relative; background: var(--note-orange); padding: 16px 12px 10px; box-shadow: 0 10px 18px -6px rgb(0 0 0 / .55); transform: rotate(-1deg); }
+.toast b { display: block; font: 700 18px/1.15 var(--font-hand); }
+.toast span { display: block; font-size: 14px; overflow-wrap: anywhere; }
+.toast .row { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.toast .pin { --pin: var(--pin-blue); }
+body:not([data-screen="board"]) .slip { display: none !important; }
+.s-text { margin: 0; font-size: 14px; color: var(--ink-soft); }
+.foot-note .btn { font-family: var(--font-ui); background: rgb(250 244 226 / .92); color: var(--ink); text-shadow: none; }
+.foot-note { font: 400 16px/1.3 var(--font-hand); color: rgb(255 248 235 / .92); text-shadow: 0 1px 2px rgb(0 0 0 / .45); text-align: center; }
+
+@media (min-width: 900px) {
+  .board { flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: 30px 44px; }
+  .board > section { max-width: 100%; }
+  .board .notes-grid { display: flex; flex-wrap: wrap; gap: 28px 22px; }
+  .board .note, .board .pad { width: 190px; }
+}
+@media (max-width: 520px) {
+  body { padding-left: max(18px, env(safe-area-inset-left, 0px)); padding-right: max(18px, env(safe-area-inset-right, 0px)); box-shadow: inset 0 0 0 6px var(--frame), inset 0 0 30px rgb(0 0 0 / .35); }
+  .notes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 14px; }
+  .note { min-height: 145px; padding: 16px 10px 10px; }
+  .note h3 { font-size: 18px; }
+  .row2 { grid-template-columns: 1fr; }
+  nav.tabs { align-self: stretch; flex-wrap: nowrap; overflow-x: auto; gap: 6px; padding: 4px 2px; margin-inline: -2px; }
+  nav.tabs button { padding: 7px 11px; font-size: 14px; flex: none; }
+  .card { padding: 14px 16px 10px; }
+  .today { font-size: 16px; }
+}
+/* ---------- Barra de pestañas inferior: un listón de madera ---------- */
+.dock {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 25;
+  padding: 8px max(16px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  background: linear-gradient(to bottom, #7a5432, #5b3d22); box-shadow: 0 -6px 14px rgb(0 0 0 / .35);
+  display: flex; justify-content: center; gap: 6px;
+}
+.dock button { flex: 1 1 0; max-width: 180px; border: 0; background: transparent; color: #f1dfc4; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; border-radius: 10px; font: 700 13px/1 var(--font-ui); }
+.dock button svg { width: 26px; height: 26px; }
+.dock button[aria-selected="true"] { background: rgb(255 240 200 / .16); color: #fff6dd; }
+.dock button.mid svg { width: 30px; height: 30px; }
+.fab { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+.toasts { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+.screen[hidden] { display: none !important; }
+
+/* ---------- Calendario: una hoja de calendario clavada ---------- */
+.cal { position: relative; background: var(--paper); padding: 22px 16px 16px; box-shadow: 0 10px 20px -8px rgb(0 0 0 / .5); max-width: 760px; }
+.cal .pin { left: 30px; margin: 0; } .cal .pin.r { left: auto; right: 30px; --pin: var(--pin-blue); }
+.cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.cal-head h2 { margin: 0; font: 700 28px/1 var(--font-hand); }
+.cal-head button { border: 2px solid var(--ink); background: transparent; border-radius: 50%; width: 34px; height: 34px; font-weight: 700; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 2px solid var(--ink); }
+.cal-grid .dow { font: 700 11px/1 var(--font-ui); text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); text-align: center; padding: 8px 0 6px; }
+.cal-grid .day { min-height: 74px; border: 0; border-top: 1px solid rgb(42 33 24 / .15); border-left: 1px solid rgb(42 33 24 / .1); background: transparent; padding: 4px 3px; text-align: left; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cal-grid .day:nth-child(7n+1) { border-left: 0; }
+.cal-grid .day .num { font: 700 17px/1 var(--font-hand); padding: 2px 4px; align-self: flex-start; border-radius: 50%; font-variant-numeric: tabular-nums; }
+.cal-grid .day.out .num { color: rgb(42 33 24 / .3); }
+.cal-grid .day.today .num { border: 2px solid var(--alarm); color: var(--alarm); }
+.cal-grid .day.sel { background: rgb(255 240 138 / .45); }
+.cal-grid .chipnote { font: 600 10.5px/1.2 var(--font-ui); background: var(--c); padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 1px 1px rgb(0 0 0 / .15); }
+.cal-grid .more { font: 700 10.5px/1 var(--font-ui); color: var(--ink-soft); padding-left: 2px; }
+.cal-day-title { font: 700 22px/1.1 var(--font-hand); color: #fff6dd; text-shadow: 0 1px 2px rgb(0 0 0 / .5); margin: 6px 0 14px; }
+@media (max-width: 520px) {
+  .cal { padding: 20px 8px 10px; }
+  .cal-grid .day { min-height: 54px; }
+  .cal-grid .chipnote { font-size: 0; height: 6px; padding: 0; border-radius: 3px; }
+}
+
+/* ---------- Asistente: un ordenador de los 80 apoyado en el tablón ---------- */
+.retro { display: flex; flex-direction: column; align-items: center; gap: 0; padding-top: 18px; --beige: #d9d0b8; --beige-dark: #b3a88c; --beige-light: #ece5d1; --phosphor: #7dff9b; --phosphor-dim: #3fae5c; --crt-bg: #06140a; --font-crt: "VT323", "Courier New", monospace; }
+.pc { position: relative; width: min(560px, 100%); }
+.monitor { position: relative; background: linear-gradient(160deg, var(--beige-light), var(--beige) 45%, var(--beige-dark)); border-radius: 18px 18px 12px 12px; padding: 18px 18px 0; box-shadow: 0 18px 30px -10px rgb(0 0 0 / .6), inset 0 2px 0 rgb(255 255 255 / .6), inset 0 -3px 0 rgb(0 0 0 / .12); }
+.screen-well { background: #2b2a26; border-radius: 16px; padding: 12px; box-shadow: inset 0 3px 8px rgb(0 0 0 / .7); }
+.crt { position: relative; height: clamp(250px, 46vh, 330px); border-radius: 22px / 26px; background: radial-gradient(ellipse at 50% 45%, #0d2814, var(--crt-bg) 75%); overflow: hidden; box-shadow: inset 0 0 40px rgb(0 0 0 / .9), inset 0 0 6px rgb(125 255 155 / .25); color: var(--phosphor); font: 21px/1.15 var(--font-crt); text-shadow: 0 0 4px rgb(125 255 155 / .75), 0 0 12px rgb(125 255 155 / .3); }
+.crt::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2; background: repeating-linear-gradient(to bottom, rgb(0 0 0 / .28) 0 1px, transparent 1px 3px); }
+.crt::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 3; background: radial-gradient(ellipse at 30% 15%, rgb(255 255 255 / .08), transparent 45%), radial-gradient(ellipse at 50% 50%, transparent 60%, rgb(0 0 0 / .55)); }
+.crt-scroll { position: absolute; inset: 0; padding: 14px 16px 12px; overflow-y: auto; display: flex; flex-direction: column; scrollbar-width: none; }
+.crt-out { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: auto; }
+.crt-out .dim { color: var(--phosphor-dim); }
+.crt-out .you { color: #fff3a8; text-shadow: 0 0 4px rgb(255 243 168 / .6); }
+.crt-line { display: flex; gap: 8px; align-items: baseline; }
+.crt-line input { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--phosphor); font: inherit; text-shadow: inherit; caret-color: transparent; padding: 0; outline: none; }
+.crt-line input::placeholder { color: var(--phosphor-dim); opacity: .8; }
+.cursor { display: inline-block; width: 11px; height: 19px; background: var(--phosphor); box-shadow: 0 0 6px var(--phosphor); vertical-align: -3px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.bezel-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 6px 12px; }
+.brand { font: 700 13px/1 var(--font-ui); letter-spacing: .22em; color: #6d6452; text-shadow: 0 1px 0 rgb(255 255 255 / .5); }
+.brand b { color: #b0412e; letter-spacing: .05em; }
+.vents { flex: 1; height: 12px; background: repeating-linear-gradient(to right, rgb(0 0 0 / .22) 0 3px, transparent 3px 7px); border-radius: 2px; max-width: 120px; }
+.power { display: flex; align-items: center; gap: 8px; }
+.led { width: 9px; height: 9px; border-radius: 50%; background: #39ff6a; box-shadow: 0 0 8px #39ff6a; }
+.led.busy { background: #ffb347; box-shadow: 0 0 8px #ffb347; animation: blink .5s steps(1) infinite; }
+.power-btn { width: 30px; height: 18px; border-radius: 3px; background: linear-gradient(var(--beige-light), var(--beige-dark)); border: 1px solid #8d836b; }
+.neck { width: 34%; height: 18px; margin: 0 auto; background: linear-gradient(var(--beige-dark), var(--beige)); clip-path: polygon(12% 0, 88% 0, 100% 100%, 0 100%); }
+.foot-base { width: 52%; height: 12px; margin: 0 auto; background: var(--beige); border-radius: 6px 6px 3px 3px; box-shadow: 0 6px 10px -4px rgb(0 0 0 / .5); }
+.keyboard { margin-top: 16px; width: min(560px, 100%); background: linear-gradient(var(--beige-light), var(--beige)); border-radius: 10px 10px 14px 14px; padding: 10px 10px 12px; box-shadow: 0 14px 22px -8px rgb(0 0 0 / .55), inset 0 2px 0 rgb(255 255 255 / .6); display: flex; flex-direction: column; gap: 5px; transform: perspective(600px) rotateX(14deg); transform-origin: top; }
+.krow { display: flex; gap: 5px; }
+.key { flex: 1; height: 22px; border-radius: 4px; background: linear-gradient(#f4efe0, #d6cdb5); box-shadow: 0 2px 0 #9e937a; font: 700 10px/22px var(--font-ui); color: #6d6452; text-align: center; overflow: hidden; }
+.key.dark { background: linear-gradient(#a39a85, #8c836e); box-shadow: 0 2px 0 #6e6656; color: #f0ead8; }
+.talk-key { flex: 6; height: 40px; border: 0; border-radius: 6px; background: linear-gradient(#e8604a, #b0412e); box-shadow: 0 4px 0 #7c2a1d, 0 6px 8px rgb(0 0 0 / .3); color: #fff4e6; font: 22px/1 var(--font-crt); letter-spacing: .12em; text-shadow: 0 1px 0 rgb(0 0 0 / .3); }
+.talk-key:active, .talk-key.on { transform: translateY(3px); box-shadow: 0 1px 0 #7c2a1d; }
+.stuck { position: absolute; z-index: 5; top: -14px; right: -10px; width: 172px; transform: rotate(6deg); }
+.stuck .note { min-height: 140px; }
+.stuck .note:hover { transform: none; }
+.retro-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
+.retro-actions .rk { border: 0; border-radius: 6px; padding: 10px 16px; font: 22px/1 var(--font-crt); letter-spacing: .06em; background: linear-gradient(#f4efe0, #d6cdb5); box-shadow: 0 4px 0 #9e937a, 0 6px 10px rgb(0 0 0 / .3); color: #3b352a; }
+.retro-actions .rk.go { background: linear-gradient(#5fd17a, #2f9a4a); box-shadow: 0 4px 0 #1f6b33, 0 6px 10px rgb(0 0 0 / .3); color: #06240f; }
+.retro-actions .rk:active { transform: translateY(3px); }
+@media (max-width: 520px) {
+  .monitor { padding: 12px 12px 0; border-radius: 14px 14px 10px 10px; }
+  .screen-well { padding: 8px; }
+  .crt { font-size: 19px; }
+  .stuck { width: 132px; top: -22px; right: -8px; }
+  .stuck .note { min-height: 112px; padding: 14px 9px 8px; }
+  .stuck .note h3 { font-size: 16px; }
+  .stuck .note .place { font-size: 13px; }
+  .key { height: 18px; line-height: 18px; font-size: 8px; }
+  .keyboard { gap: 4px; padding: 8px; }
+  .krow { gap: 4px; }
+}
+@media (prefers-reduced-motion: reduce) { .note, .pad { transition: none; } .note:hover, .pad:hover { transform: rotate(var(--r, 0deg)); } }
+</style>
+
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <div class="card">
+      <span class="pin"></span><span class="pin r"></span>
+      <h1>Mi Tablón</h1>
+      <div class="today" id="today">Cargando…</div>
+      <div class="status">
+        <span class="tag" id="syncTag">Conectando…</span>
+        <span class="tag" id="notifTag">Avisos: comprobando</span>
+      </div>
+    </div>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Qué ver">
+      <button role="tab" data-view="todo" aria-selected="true">Todo<span class="n" id="n-todo"></span></button>
+      <button role="tab" data-view="hoy" aria-selected="false">Hoy<span class="n" id="n-hoy"></span></button>
+      <button role="tab" data-view="citas" aria-selected="false">Citas<span class="n" id="n-citas"></span></button>
+      <button role="tab" data-view="notas" aria-selected="false">Notas<span class="n" id="n-notas"></span></button>
+      <button role="tab" data-view="hechas" aria-selected="false">Hechas<span class="n" id="n-hechas"></span></button>
+    </nav>
+  </div>
+
+  <div class="slip" id="installSlip" hidden>
+    <span class="pin"></span>
+    <p><b>Instálala en tu iPhone para que te lleguen los avisos.</b> En Safari, pulsa el botón Compartir (el cuadrado con la flecha) y luego «Añadir a pantalla de inicio». Después ábrela desde su icono.</p>
+  </div>
+  <div class="slip" id="permSlip" hidden>
+    <span class="pin"></span>
+    <p id="permText">Activa los avisos para que te lleguen al móvil aunque tengas la app cerrada.</p>
+    <button class="btn ink small" id="permBtn" type="button">Activar avisos</button>
+  </div>
+
+  <main class="board screen" id="board" aria-live="polite"></main>
+
+  <section class="screen" id="calScreen" hidden>
+    <div class="cal">
+      <span class="pin"></span><span class="pin r"></span>
+      <div class="cal-head">
+        <button type="button" id="calPrev" aria-label="Mes anterior">‹</button>
+        <h2 id="calTitle">Noviembre</h2>
+        <button type="button" id="calNext" aria-label="Mes siguiente">›</button>
+      </div>
+      <div class="cal-grid" id="calGrid"></div>
+    </div>
+    <h2 class="cal-day-title" id="calDayTitle"></h2>
+    <div class="notes-grid" id="calDay"></div>
+  </section>
+
+  <section class="screen retro" id="voiceScreen" hidden>
+    <div class="pc">
+      <div class="monitor">
+        <div class="screen-well">
+          <div class="crt" id="crt">
+            <div class="crt-scroll" id="crtScroll">
+              <div class="crt-out" id="crtOut"></div>
+              <form class="crt-line" id="crtForm" autocomplete="off">
+                <span>&gt;</span><input id="crtInput" type="text" maxlength="300" placeholder="escribe o pulsa HABLAR" enterkeyhint="send" aria-label="Escribe al asistente"><span class="cursor" aria-hidden="true"></span>
+              </form>
+            </div>
+          </div>
+        </div>
+        <div class="bezel-foot">
+          <span class="brand">TABLÓN <b>86</b></span>
+          <span class="vents" aria-hidden="true"></span>
+          <span class="power"><span class="led" id="led"></span><span class="power-btn" aria-hidden="true"></span></span>
+        </div>
+        <div class="stuck" id="stuck" hidden></div>
+      </div>
+      <div class="neck" aria-hidden="true"></div>
+      <div class="foot-base" aria-hidden="true"></div>
+    </div>
+    <div class="keyboard">
+      <div class="krow" aria-hidden="true"><span class="key dark">ESC</span><span class="key">1</span><span class="key">2</span><span class="key">3</span><span class="key">4</span><span class="key">5</span><span class="key">6</span><span class="key">7</span><span class="key">8</span><span class="key">9</span><span class="key">0</span><span class="key dark">⌫</span></div>
+      <div class="krow" aria-hidden="true"><span class="key dark">TAB</span><span class="key">Q</span><span class="key">W</span><span class="key">E</span><span class="key">R</span><span class="key">T</span><span class="key">Y</span><span class="key">U</span><span class="key">I</span><span class="key">O</span><span class="key">P</span><span class="key dark">↵</span></div>
+      <div class="krow"><span class="key dark" aria-hidden="true">CTRL</span><span class="key" aria-hidden="true">Ñ</span><button type="button" class="talk-key" id="micBtn">HABLAR</button><span class="key" aria-hidden="true">Ç</span><span class="key dark" aria-hidden="true">ALT</span></div>
+    </div>
+    <div class="retro-actions" id="retroActions" hidden>
+      <button type="button" class="rk go" id="pinIt">[S] CLAVAR</button>
+      <button type="button" class="rk" id="editIt">[E] CAMBIAR</button>
+      <button type="button" class="rk" id="dropIt">[N] DESCARTAR</button>
+    </div>
+  </section>
+
+  <p class="foot-note" id="footNote"></p>
+  <p class="foot-note"><button type="button" class="btn small" id="settingsBtn">Ajustes y otros dispositivos</button></p>
+</div>
+
+<nav class="dock" id="dock" role="tablist" aria-label="Pantallas">
+  <button role="tab" data-screen="board" aria-selected="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M7 9h4v4H7zM13 8h4v5h-4zM8 15h8"/></svg>
+    Tablón
+  </button>
+  <button role="tab" data-screen="cal" class="mid" aria-selected="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><circle cx="12" cy="15" r="1.2" fill="currentColor"/></svg>
+    Calendario
+  </button>
+  <button role="tab" data-screen="voice" aria-selected="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="13" rx="2"/><rect x="6" y="6" width="12" height="7" rx="1"/><path d="M9 20h6M12 16v4"/></svg>
+    Asistente
+  </button>
+</nav>
+
+<button class="fab" id="fab" type="button" aria-label="Nuevo post-it" hidden>+</button>
+
+<dialog id="editor" aria-labelledby="eHeading">
+  <form method="dialog" id="editForm" class="sheet">
+    <span class="pin"></span>
+    <h2 id="eHeading">Nuevo post-it</h2>
+    <div class="kinds" id="eKinds" role="group" aria-label="Tipo">
+      <button type="button" data-kind="tarea" aria-pressed="true">Tarea</button>
+      <button type="button" data-kind="cita" aria-pressed="false">Cita</button>
+      <button type="button" data-kind="nota" aria-pressed="false">Nota</button>
+    </div>
+    <div class="fields">
+      <label>Qué
+        <input type="text" id="eTitle" maxlength="200" required placeholder="Llamar al dentista">
+      </label>
+      <label id="placeWrap" hidden>Dónde
+        <input type="text" id="ePlace" maxlength="200" placeholder="Centro de salud, consulta 3">
+      </label>
+      <div id="whenWrap" class="fields">
+        <div class="row2">
+          <label>Día
+            <input type="date" id="eDate">
+          </label>
+          <label>Hora
+            <input type="time" id="eTime">
+          </label>
+        </div>
+        <div class="quick" id="eQuick">
+          <button type="button" data-q="1h">En 1 hora</button>
+          <button type="button" data-q="tarde">Hoy 18:00</button>
+          <button type="button" data-q="manana">Mañana 9:00</button>
+          <button type="button" data-q="clear">Sin fecha</button>
+        </div>
+        <div class="row2">
+          <label>Avisarme
+            <select id="eAlert">
+              <option value="0">A la hora</option>
+              <option value="10">10 min antes</option>
+              <option value="30">30 min antes</option>
+              <option value="60">1 hora antes</option>
+              <option value="120">2 horas antes</option>
+              <option value="1440">1 día antes</option>
+              <option value="none">Sin aviso</option>
+            </select>
+          </label>
+          <label>Repetir
+            <select id="eRepeat">
+              <option value="">No se repite</option>
+              <option value="daily">Cada día</option>
+              <option value="weekly">Cada semana</option>
+              <option value="monthly">Cada mes</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <label>Notas
+        <textarea id="eNotes" maxlength="3000" placeholder="Llevar la tarjeta sanitaria, en ayunas…"></textarea>
+      </label>
+      <div class="colors" id="eColors" role="group" aria-label="Color del post-it">
+        <button type="button" data-c="yellow" style="--sw: var(--note-yellow)" aria-label="Amarillo"></button>
+        <button type="button" data-c="pink" style="--sw: var(--note-pink)" aria-label="Rosa"></button>
+        <button type="button" data-c="blue" style="--sw: var(--note-blue)" aria-label="Azul"></button>
+        <button type="button" data-c="green" style="--sw: var(--note-green)" aria-label="Verde"></button>
+        <button type="button" data-c="orange" style="--sw: var(--note-orange)" aria-label="Naranja"></button>
+      </div>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn danger" id="eDelete">Quitar del tablón</button>
+      <div>
+        <button type="button" class="btn" id="eCancel">Cancelar</button>
+        <button type="submit" class="btn ink" id="eSave">Clavar</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="settings" aria-labelledby="sHeading">
+  <form method="dialog" class="sheet" style="--c: var(--paper)">
+    <span class="pin"></span>
+    <h2 id="sHeading">Ajustes</h2>
+    <div class="fields">
+      <p class="s-text" id="sStatus"></p>
+      <button type="button" class="btn" id="testBtn">Mandarme un aviso de prueba</button>
+      <label>Código de tu tablón
+        <input type="text" id="sCode" readonly>
+      </label>
+      <p class="s-text">Para ver el mismo tablón en otro dispositivo (el ordenador, por ejemplo), copia este código y pégalo allí abajo. No se lo des a nadie: con él se puede ver tu tablón.</p>
+      <div class="row2">
+        <button type="button" class="btn" id="copyCode">Copiar código</button>
+        <button type="button" class="btn" id="showPaste">Pegar otro código</button>
+      </div>
+      <div id="pasteWrap" class="fields" hidden>
+        <label>Código del otro dispositivo
+          <input type="text" id="sPaste" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </label>
+        <button type="button" class="btn ink" id="usePaste">Usar este tablón</button>
+      </div>
+    </div>
+    <div class="actions"><span></span><div><button type="submit" class="btn">Cerrar</button></div></div>
+  </form>
+</dialog>
+
+<div class="toasts" id="toasts"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const LS_KEY = "mi-tablon-items-v1";
+  const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
+  const KIND = { tarea: "Tarea", cita: "Cita", nota: "Nota" };
+  const DEFAULT_COLOR = { tarea: "yellow", cita: "pink", nota: "blue" };
+  const PINS = ["var(--pin-red)", "var(--pin-blue)", "var(--pin-green)", "var(--pin-yellow)"];
+  const repeatLabel = { daily: "cada día", weekly: "cada semana", monthly: "cada mes" };
+
+  const state = { items: new Map(), view: "todo", store: null, desktop: null, interacted: false };
+
+  // ---------- Fechas ----------
+  const fmtDay = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "long" });
+  const fmtShort = new Intl.DateTimeFormat("es-ES", { weekday: "short", day: "numeric", month: "short" });
+  const fmtTime = new Intl.DateTimeFormat("es-ES", { hour: "2-digit", minute: "2-digit" });
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const startOfDay = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const at = (off, h, m = 0) => { const d = new Date(); d.setDate(d.getDate() + off); d.setHours(h, m, 0, 0); return d.getTime(); };
+  const toDateInput = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const toTimeInput = (t) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  const fromInputs = (date, time) => { if (!date) return null; const [y, mo, d] = date.split("-").map(Number); const [h, mi] = (time || "09:00").split(":").map(Number); return new Date(y, mo - 1, d, h, mi, 0, 0).getTime(); };
+  const whenOf = (i) => i.at ?? i.remindAt ?? null;
+  function dayDiff(t) { return Math.round((startOfDay(t) - startOfDay(Date.now())) / DAY); }
+  function dayLabel(t) {
+    const d = dayDiff(t);
+    if (d === 0) return "Hoy";
+    if (d === 1) return "Mañana";
+    if (d > 1 && d < 7) return cap(new Intl.DateTimeFormat("es-ES", { weekday: "long" }).format(t));
+    return cap(fmtShort.format(t));
+  }
+  function relWhen(t) {
+    const d = dayDiff(t), time = fmtTime.format(t);
+    if (d === 0) return "hoy a las " + time;
+    if (d === 1) return "mañana a las " + time;
+    return "el " + fmtShort.format(t) + " a las " + time;
+  }
+  function relAgo(ms) { const m = Math.max(1, Math.round(ms / MIN)); if (m < 60) return `${m} min`; const h = Math.round(m / 60); if (h < 24) return `${h} h`; const d = Math.round(h / 24); return `${d} ${d === 1 ? "día" : "días"}`; }
+  function alertLabel(min) {
+    if (min === null || min === undefined) return "Sin aviso";
+    if (min === 0) return "Aviso a la hora";
+    if (min < 60) return `Aviso ${min} min antes`;
+    if (min < 1440) return `Aviso ${min / 60} h antes`;
+    return "Aviso 1 día antes";
+  }
+  function nextRepeat(t, rep) {
+    const d = new Date(t);
+    do {
+      if (rep === "daily") d.setDate(d.getDate() + 1);
+      else if (rep === "weekly") d.setDate(d.getDate() + 7);
+      else if (rep === "monthly") d.setMonth(d.getMonth() + 1);
+      else return null;
+    } while (d.getTime() <= Date.now());
+    return d.getTime();
+  }
+  const remindFor = (when, alertBefore) => (when == null || alertBefore == null) ? null : when - alertBefore * MIN;
+  function advance(it) {
+    const nextAt = nextRepeat(whenOf(it), it.repeat);
+    return { ...it, at: nextAt, remindAt: remindFor(nextAt, it.alertBefore), notifiedAt: null };
+  }
+  function hash(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); }
+
+  // ---------- Almacenamiento ----------
+  // Los post-its se guardan en el móvil y se sincronizan con el servidor de avisos,
+  // que es quien manda las notificaciones aunque la app esté cerrada.
+  const CFG = window.TABLON_CONFIG || {};
+  const API = String(CFG.api || "").replace(/\/+$/, "");
+  const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const fromB64u = (s) => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); };
+  function token() {
+    let t = lsGet("mi-tablon-token", "");
+    if (!t) { t = b64u(crypto.getRandomValues(new Uint8Array(24))); lsSet("mi-tablon-token", t); }
+    return t;
+  }
+  async function api(path, opts = {}) {
+    const r = await fetch(API + path, { ...opts, headers: { "content-type": "application/json", authorization: "Bearer " + token() } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  }
+  const pending = (() => { try { return JSON.parse(lsGet("mi-tablon-pending", "{}")); } catch { return {}; } })(); // id -> "save" | "delete"
+  const savePending = () => lsSet("mi-tablon-pending", JSON.stringify(pending));
+  const TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return "Europe/Madrid"; } })();
+  let online = null;
+  function setSync(ok) {
+    online = ok;
+    const t = $("syncTag");
+    if (!API) { t.textContent = "Guardado en este móvil"; return; }
+    t.textContent = ok ? "Sincronizado" : "Sin conexión: se guarda al volver";
+    t.classList.toggle("on", ok); t.classList.toggle("off", !ok);
+  }
+  const store = {
+    kind: API ? "sync" : "local",
+    persist() { lsSet(LS_KEY, JSON.stringify([...state.items.values()])); },
+    async save(item) {
+      item = { ...item, updatedAt: Date.now(), tz: TZ };
+      state.items.set(item.id, item); this.persist(); render();
+      if (!API) return;
+      pending[item.id] = "save"; savePending();
+      await flush();
+    },
+    async remove(id) {
+      state.items.delete(id); this.persist(); render();
+      if (!API) return;
+      pending[id] = "delete"; savePending();
+      await flush();
+    },
+    newId() { return "p" + Date.now().toString(36) + b64u(crypto.getRandomValues(new Uint8Array(6))).replace(/[^A-Za-z0-9]/g, ""); },
+  };
+  let flushing = null;
+  async function flush() {
+    if (!API) return;
+    while (flushing) await flushing;
+    const job = (async () => {
+      await null;
+      try {
+        for (const [id, op] of Object.entries(pending)) {
+          if (op === "delete") await api("/api/items/" + id, { method: "DELETE" });
+          else { const it = state.items.get(id); if (it) await api("/api/items/" + id, { method: "PUT", body: JSON.stringify(it) }); }
+          if (pending[id] === op) delete pending[id];
+          savePending();
+        }
+        setSync(true);
+      } catch { setSync(false); }
+    })();
+    flushing = job;
+    try { await job; } finally { if (flushing === job) flushing = null; }
+  }
+  async function pull() {
+    if (!API) return;
+    await flush();
+    try {
+      const list = await api("/api/items");
+      const next = new Map();
+      for (const it of list) next.set(it.id, it);
+      for (const [id, op] of Object.entries(pending)) {
+        if (op === "delete") next.delete(id);
+        else if (state.items.has(id)) next.set(id, state.items.get(id));
+      }
+      state.items = next; store.persist(); render(); setSync(true);
+    } catch { setSync(false); }
+  }
+  function initStore() {
+    state.store = store;
+    try { for (const it of JSON.parse(lsGet(LS_KEY, "[]"))) state.items.set(it.id, it); } catch {}
+    setSync(true); render(); pull();
+    setInterval(() => { if (document.visibilityState === "visible") pull(); }, 60000);
+  }
+
+  // ---------- Notificaciones ----------
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  let swReg = null;
+  const setNotif = (on, text) => { const t = $("notifTag"); t.textContent = text; t.classList.toggle("on", on); t.classList.toggle("off", !on); };
+  const askPerm = (text, btn) => { $("permText").textContent = text; $("permBtn").hidden = !btn; if (btn) $("permBtn").textContent = btn; $("permSlip").hidden = false; };
+  async function initNotifications() {
+    if ("serviceWorker" in navigator) { try { swReg = await navigator.serviceWorker.register("sw.js"); } catch {} }
+    if (isIOS && !standalone) { $("installSlip").hidden = false; setNotif(false, "Instálala para recibir avisos"); return; }
+    if (!("Notification" in window) || !swReg || !("PushManager" in window)) { setNotif(false, "Avisos solo con la app abierta"); return; }
+    if (Notification.permission === "granted") { await subscribe(); return; }
+    if (Notification.permission === "denied") { setNotif(false, "Avisos bloqueados"); askPerm("Tienes los avisos bloqueados. Actívalos en Ajustes del iPhone › Notificaciones › Mi Tablón.", null); return; }
+    setNotif(false, "Avisos apagados");
+    askPerm("Activa los avisos para que te lleguen al móvil aunque tengas la app cerrada.", "Activar avisos");
+  }
+  async function subscribe() {
+    if (!API) { setNotif(true, "Avisos con la app abierta"); $("permSlip").hidden = true; return; }
+    try {
+      let sub = await swReg.pushManager.getSubscription();
+      if (!sub) {
+        const { key } = await api("/api/vapid");
+        sub = await swReg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromB64u(key) });
+      }
+      await api("/api/subscribe", { method: "POST", body: JSON.stringify(sub) });
+      setNotif(true, "Avisos al móvil activos"); $("permSlip").hidden = true;
+    } catch (e) {
+      setNotif(false, "No se pudieron activar los avisos");
+      askPerm("No he podido activar los avisos. Comprueba que tienes conexión y vuelve a intentarlo.", "Reintentar");
+    }
+  }
+  $("permBtn").addEventListener("click", async () => {
+    try {
+      const r = await Notification.requestPermission();
+      if (r === "granted") await subscribe();
+      else { setNotif(false, "Avisos bloqueados"); askPerm("Sin permiso no te puedo avisar. Puedes activarlo en Ajustes del iPhone › Notificaciones › Mi Tablón.", null); }
+    } catch { setNotif(false, "Este navegador no admite avisos"); }
+  });
+
+  let audioCtx = null;
+  function chime() {
+    if (!state.interacted) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      [880, 1175].forEach((f, i) => {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + i * 0.18;
+        o.frequency.value = f; o.connect(g); g.connect(audioCtx.destination);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+        o.start(t); o.stop(t + 0.5);
+      });
+    } catch {}
+  }
+  function reminderText(it) {
+    const w = whenOf(it);
+    let s = (it.kind === "cita" ? "Cita: " : "") + it.title;
+    if (w && it.alertBefore) s += " · " + relWhen(w);
+    if (it.place) s += " · " + it.place;
+    return s;
+  }
+  // Con la app abierta, el aviso también sale en pantalla. Con el servidor, es él quien
+  // marca el aviso como enviado y programa las repeticiones; sin servidor lo hace la app.
+  const shownHere = new Set();
+  async function checkReminders() {
+    const now = Date.now();
+    for (const it of [...state.items.values()]) {
+      if (it.done || it.remindAt == null || it.remindAt > now || it.notifiedAt === it.remindAt) continue;
+      const key = it.id + "@" + it.remindAt;
+      if (now - it.remindAt < 3 * MIN && !shownHere.has(key)) {
+        shownHere.add(key);
+        toast(it.kind === "cita" ? "Tienes una cita" : "Recordatorio", reminderText(it), it.id);
+        chime();
+        if (!API && swReg && Notification.permission === "granted") { try { swReg.showNotification(it.title, { body: reminderText(it), tag: it.id, icon: "icons/icon-192.png" }); } catch {} }
+      }
+      if (!API) {
+        const w = whenOf(it);
+        await store.save(it.repeat && w && w <= now ? advance(it) : { ...it, notifiedAt: it.remindAt });
+      }
+    }
+    updateBadge();
+  }
+  setInterval(checkReminders, 15000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { render(); pull().then(checkReminders); } });
+  function updateBadge() {
+    if (!navigator.setAppBadge) return;
+    const n = [...state.items.values()].filter((i) => !i.done && i.kind !== "nota" && whenOf(i) && whenOf(i) < startOfDay(Date.now()) + DAY).length;
+    (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
+  }
+
+  // ---------- Ajustes ----------
+  $("settingsBtn").onclick = () => {
+    $("sCode").value = token();
+    $("sStatus").textContent = !API ? "Esta app aún no está conectada al servidor de avisos." : online ? "Conectado al servidor de avisos." : "Ahora mismo no hay conexión con el servidor de avisos.";
+    $("testBtn").hidden = !API;
+    $("pasteWrap").hidden = true;
+    $("settings").showModal();
+  };
+  $("copyCode").onclick = async () => { try { await navigator.clipboard.writeText(token()); toast("Copiado", "Pégalo en el otro dispositivo."); } catch { $("sCode").select(); } };
+  $("showPaste").onclick = () => { $("pasteWrap").hidden = false; $("sPaste").focus(); };
+  $("usePaste").onclick = async () => {
+    const v = $("sPaste").value.trim();
+    if (!/^[A-Za-z0-9_-]{24,128}$/.test(v)) { toast("Código no válido", "Cópialo entero desde Ajustes en el otro dispositivo."); return; }
+    lsSet("mi-tablon-token", v);
+    for (const k of Object.keys(pending)) delete pending[k]; savePending();
+    state.items = new Map(); store.persist();
+    $("settings").close();
+    await pull();
+    if (swReg && Notification.permission === "granted") subscribe();
+    toast("Tablón enlazado", "Ya ves el mismo tablón que en el otro dispositivo.");
+  };
+  $("testBtn").onclick = async () => {
+    try {
+      const r = await api("/api/test", { method: "POST", body: "{}" });
+      toast(r.ok ? "Aviso enviado" : "No hay a quién avisar", r.ok ? "Te debería llegar en unos segundos." : "Activa primero los avisos en este móvil.");
+    } catch { toast("No se pudo enviar", "Revisa la conexión."); }
+  };
+
+  // ---------- Notitas en pantalla ----------
+  function toast(title, text, itemId) {
+    const el = document.createElement("div"); el.className = "toast";
+    const pin = document.createElement("span"); pin.className = "pin";
+    const b = document.createElement("b"); b.textContent = title;
+    const s = document.createElement("span"); s.textContent = text;
+    const row = document.createElement("div"); row.className = "row";
+    const mk = (label, fn) => { const x = document.createElement("button"); x.type = "button"; x.className = "btn small"; x.textContent = label; x.onclick = () => { fn(); el.remove(); }; row.append(x); };
+    if (itemId) {
+      mk("Hecho", () => { const it = state.items.get(itemId); if (it) toggleDone(it); });
+      mk("Otra vez en 10 min", () => { const it = state.items.get(itemId); if (it) store.save({ ...it, remindAt: Date.now() + 10 * MIN, notifiedAt: null }); });
+    }
+    mk("Cerrar", () => {});
+    el.append(pin, b, s, row);
+    $("toasts").append(el);
+    if (!itemId) setTimeout(() => el.remove(), 5000);
+  }
+
+  // ---------- Pestañas ----------
+  $("tabs").addEventListener("click", (e) => { const b = e.target.closest("button[data-view]"); if (b) setView(b.dataset.view); });
+  function setView(v) {
+    state.view = v;
+    for (const b of $("tabs").querySelectorAll("button")) b.setAttribute("aria-selected", String(b.dataset.view === v));
+    try { localStorage.setItem("mi-tablon-view", v); } catch {}
+    render();
+  }
+
+  // ---------- Tablón ----------
+  function sections() {
+    const all = [...state.items.values()];
+    const open = all.filter((i) => !i.done);
+    const endToday = startOfDay(Date.now()) + DAY, now = Date.now();
+    const dated = open.filter((i) => i.kind !== "nota" && whenOf(i));
+    const counts = {
+      todo: open.length,
+      hoy: open.filter((i) => i.kind !== "nota" && (!whenOf(i) || whenOf(i) < endToday)).length,
+      citas: open.filter((i) => i.kind === "cita").length,
+      notas: open.filter((i) => i.kind === "nota").length,
+      hechas: all.filter((i) => i.done).length,
+    };
+    for (const k in counts) $("n-" + k).textContent = counts[k] ? String(counts[k]) : "";
+
+    const byWhen = (a, b) => whenOf(a) - whenOf(b);
+    const byCreated = (a, b) => (b.createdAt || 0) - (a.createdAt || 0);
+    const dayGroups = (list) => {
+      const late = list.filter((i) => whenOf(i) < now && startOfDay(whenOf(i)) < startOfDay(now)).sort(byWhen);
+      const map = new Map();
+      for (const i of list) { if (late.includes(i)) continue; const k = startOfDay(whenOf(i)); if (!map.has(k)) map.set(k, []); map.get(k).push(i); }
+      const out = [];
+      if (late.length) out.push({ label: "Atrasado", late: true, items: late });
+      for (const k of [...map.keys()].sort((a, b) => a - b)) out.push({ label: dayLabel(k), items: map.get(k).sort(byWhen) });
+      return out;
+    };
+    const undated = open.filter((i) => i.kind !== "nota" && !whenOf(i)).sort(byCreated);
+    const notes = open.filter((i) => i.kind === "nota").sort(byCreated);
+
+    switch (state.view) {
+      case "hoy": {
+        const g = dayGroups(dated.filter((i) => whenOf(i) < endToday));
+        if (undated.length) g.push({ label: "Cuando puedas", items: undated });
+        return g;
+      }
+      case "citas": return dayGroups(open.filter((i) => i.kind === "cita" && whenOf(i))).concat(open.some((i) => i.kind === "cita" && !whenOf(i)) ? [{ label: "Sin fecha", items: open.filter((i) => i.kind === "cita" && !whenOf(i)) }] : []);
+      case "notas": return notes.length ? [{ label: "Notas", items: notes }] : [];
+      case "hechas": { const d = all.filter((i) => i.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)); return d.length ? [{ label: "Hecho", items: d }] : []; }
+      default: {
+        const g = dayGroups(dated);
+        if (undated.length) g.push({ label: "Cuando puedas", items: undated });
+        if (notes.length) g.push({ label: "Notas", items: notes });
+        return g;
+      }
+    }
+  }
+
+  const tickSvg = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="#2a2118" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  function render() {
+    const now = Date.now();
+    const pending = [...state.items.values()].filter((i) => !i.done && i.kind !== "nota" && whenOf(i) && whenOf(i) < startOfDay(now) + DAY).length;
+    $("today").textContent = cap(fmtDay.format(now)) + (pending ? ` · ${pending} ${pending === 1 ? "cosa" : "cosas"} para hoy` : " · nada con hora hoy");
+
+    const board = $("board");
+    board.textContent = "";
+    if (!state.store) { board.append(slip("Cargando tu tablón…", "")); return; }
+    const groups = sections();
+    const showPad = state.view !== "hechas";
+
+    if (!groups.length) {
+      const grid = document.createElement("div"); grid.className = "notes-grid";
+      if (showPad) grid.append(pad());
+      board.append(grid);
+      const msg = {
+        todo: ["Tu tablón está vacío", "Pulsa el bloc amarillo o el botón + para clavar tu primer post-it: una tarea, una cita o una nota."],
+        hoy: ["Nada para hoy", "Disfruta. Lo que apuntes para hoy aparecerá aquí."],
+        citas: ["Sin citas apuntadas", "Crea un post-it de tipo «Cita» con su día, hora y lugar, y elige cuánto antes quieres el aviso."],
+        notas: ["Sin notas", "Las notas no llevan fecha: sirven para apuntar ideas, listas o datos que quieras tener a mano."],
+        hechas: ["Aún no has terminado nada", "Pulsa el círculo de un post-it para darlo por hecho."],
+      }[state.view];
+      const s = slip(msg[0], msg[1]);
+      if (state.items.size === 0) { const b = document.createElement("button"); b.className = "btn small"; b.type = "button"; b.textContent = "Probar con ejemplos"; b.onclick = addExamples; s.append(b); }
+      board.append(s);
+    }
+    groups.forEach((g, gi) => {
+      const sec = document.createElement("section");
+      const h = document.createElement("h2"); h.className = "section-label" + (g.late ? " late" : ""); h.textContent = g.label;
+      const grid = document.createElement("div"); grid.className = "notes-grid";
+      if (gi === 0 && showPad) grid.append(pad());
+      for (const it of g.items) grid.append(postit(it, now));
+      sec.append(h, grid); board.append(sec);
+    });
+    if (typeof screen !== "undefined" && screen === "cal") renderCalendar();
+    $("footNote").textContent = API ? "Tu tablón se guarda en tu móvil y en tu servidor de avisos." : "Tu tablón se guarda en este dispositivo.";
+  }
+
+  function slip(title, text) {
+    const s = document.createElement("div"); s.className = "empty-slip";
+    const p = document.createElement("span"); p.className = "pin";
+    const b = document.createElement("b"); b.textContent = title;
+    s.append(p, b, document.createTextNode(text));
+    return s;
+  }
+  function pad() {
+    const b = document.createElement("button"); b.type = "button"; b.className = "pad";
+    const plus = document.createElement("span"); plus.className = "plus"; plus.textContent = "+";
+    const t = document.createElement("span"); t.textContent = "Apuntar algo";
+    const s = document.createElement("small"); s.textContent = "tarea, cita o nota";
+    b.append(plus, t, s); b.onclick = () => openEditor(null);
+    return b;
+  }
+
+  function postit(it, now) {
+    const w = whenOf(it);
+    const late = !it.done && it.kind !== "nota" && w && w < now;
+    const n = document.createElement("article");
+    n.className = "note" + (it.done ? " done" : "") + (late ? " late" : "");
+    const h = hash(it.id);
+    n.style.setProperty("--r", ((h % 7) - 3) * 0.8 + "deg");
+    n.style.setProperty("--c", `var(--note-${it.color || DEFAULT_COLOR[it.kind || "tarea"]})`);
+    const pin = document.createElement("span"); pin.className = "pin";
+    pin.style.setProperty("--pin", it.kind === "cita" ? "var(--pin-red)" : PINS[(h >> 3) % PINS.length]);
+
+    const open = document.createElement("button"); open.type = "button"; open.className = "open"; open.setAttribute("aria-label", "Abrir " + it.title);
+    open.onclick = () => openEditor(it);
+
+    const when = document.createElement("div"); when.className = "when";
+    const k = document.createElement("span"); k.className = "k"; k.textContent = KIND[it.kind || "tarea"]; when.append(k);
+    if (w && it.kind !== "nota") {
+      const t = document.createElement("span"); t.className = "t";
+      const d = dayDiff(w);
+      t.textContent = (state.view === "todo" || state.view === "citas" || d === 0 ? "" : dayLabel(w) + " ") + fmtTime.format(w);
+      if (state.view === "hechas") t.textContent = cap(fmtShort.format(w)) + " " + fmtTime.format(w);
+      when.append(t);
+    }
+    const title = document.createElement("h3"); title.textContent = it.title;
+    n.append(pin, open, when, title);
+    if (it.place) { const p = document.createElement("div"); p.className = "place"; p.textContent = "en " + it.place; n.append(p); }
+    if (it.notes) { const p = document.createElement("div"); p.className = "txt"; p.textContent = it.notes; n.append(p); }
+
+    const foot = document.createElement("div"); foot.className = "foot";
+    const al = document.createElement("span"); al.className = "alarm";
+    if (late) al.textContent = (it.kind === "cita" ? "Fue hace " : "Atrasado ") + relAgo(now - w);
+    else if (it.kind !== "nota" && w) al.textContent = alertLabel(it.alertBefore) + (it.repeat ? " · " + repeatLabel[it.repeat] : "");
+    const done = document.createElement("button"); done.type = "button"; done.className = "done-btn"; done.innerHTML = tickSvg;
+    done.setAttribute("aria-label", it.done ? "Volver a poner pendiente" : "Marcar como hecho");
+    done.onclick = () => toggleDone(it);
+    foot.append(al, done); n.append(foot);
+    return n;
+  }
+
+  function toggleDone(it) {
+    const cur = state.items.get(it.id) || it;
+    if (!cur.done && cur.repeat && whenOf(cur)) {
+      const nx = advance(cur); store.save(nx);
+      toast("Hecho", "Vuelve " + relWhen(nx.at) + ".");
+      return;
+    }
+    store.save({ ...cur, done: !cur.done, doneAt: cur.done ? null : Date.now() });
+  }
+
+  function addExamples() {
+    const ex = [
+      { kind: "cita", title: "Ejemplo: cita médica", place: "Centro de salud", at: at(2, 10, 30), alertBefore: 60, notes: "Llevar la tarjeta sanitaria" },
+      { kind: "tarea", title: "Ejemplo: beber agua", at: Date.now() + 2 * MIN, alertBefore: 0 },
+      { kind: "tarea", title: "Ejemplo: sacar la basura", at: at(0, 21) > Date.now() ? at(0, 21) : at(1, 21), alertBefore: 0, repeat: "daily" },
+      { kind: "nota", title: "Ejemplo: lista de la compra", notes: "Pan\nLeche\nHuevos" },
+    ];
+    for (const x of ex) store.save({ id: store.newId(), notes: "", place: "", repeat: "", done: false, createdAt: Date.now(), notifiedAt: null, at: null, alertBefore: null, color: DEFAULT_COLOR[x.kind], ...x, remindAt: remindFor(x.at ?? null, x.alertBefore ?? null) });
+    toast("Ejemplos clavados", "«Beber agua» te avisará en 2 minutos. Quítalos cuando quieras.");
+  }
+
+  // ---------- Editor ----------
+  let editing = null, kind = "tarea", color = "yellow", delArmed = false;
+  function setKind(k, keepColor) {
+    kind = k;
+    for (const b of $("eKinds").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.kind === k));
+    $("placeWrap").hidden = k !== "cita";
+    $("whenWrap").hidden = k === "nota";
+    $("eTitle").placeholder = { tarea: "Llamar al dentista", cita: "Cita con el médico", nota: "Ideas para el finde" }[k];
+    if (!keepColor) setColor(DEFAULT_COLOR[k]);
+    if (k === "cita" && !$("eDate").value) { $("eDate").value = toDateInput(at(1, 0)); $("eTime").value = "10:00"; $("eAlert").value = "60"; }
+  }
+  function setColor(c) {
+    color = c;
+    for (const b of $("eColors").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.c === c));
+    $("editForm").style.setProperty("--c", `var(--note-${c})`);
+  }
+  $("eKinds").addEventListener("click", (e) => { const b = e.target.closest("button[data-kind]"); if (b) setKind(b.dataset.kind); });
+  $("eColors").addEventListener("click", (e) => { const b = e.target.closest("button[data-c]"); if (b) setColor(b.dataset.c); });
+  $("eQuick").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-q]"); if (!b) return;
+    let t = null;
+    if (b.dataset.q === "1h") t = Date.now() + HOUR;
+    if (b.dataset.q === "tarde") t = at(0, 18) > Date.now() ? at(0, 18) : at(1, 18);
+    if (b.dataset.q === "manana") t = at(1, 9);
+    $("eDate").value = t ? toDateInput(t) : ""; $("eTime").value = t ? toTimeInput(t) : "";
+  });
+
+  let fromDraft = null;
+  function openEditor(it) {
+    const src = it ? (state.items.get(it.id) || it) : null;
+    editing = src && state.items.has(src.id) ? src : null;
+    fromDraft = src && !editing ? src : null;
+    delArmed = false; $("eDelete").textContent = "Quitar del tablón"; $("eDelete").hidden = !editing;
+    $("eHeading").textContent = editing ? "Editar post-it" : "Nuevo post-it";
+    $("eSave").textContent = editing ? "Guardar" : "Clavar";
+    const w = src ? whenOf(src) : null;
+    $("eTitle").value = src?.title || "";
+    $("ePlace").value = src?.place || "";
+    $("eNotes").value = src?.notes || "";
+    $("eDate").value = w ? toDateInput(w) : "";
+    $("eTime").value = w ? toTimeInput(w) : "";
+    const ab = src ? (src.alertBefore === undefined ? (src.remindAt != null ? 0 : null) : src.alertBefore) : 0;
+    $("eAlert").value = ab === null ? "none" : String(ab);
+    $("eRepeat").value = src?.repeat || "";
+    setKind(src?.kind || "tarea", !!src);
+    if (src) setColor(src.color || DEFAULT_COLOR[src.kind || "tarea"]);
+    $("editor").showModal();
+    setTimeout(() => $("eTitle").focus(), 30);
+  }
+  $("fab").onclick = () => openEditor(null);
+  $("eCancel").onclick = () => $("editor").close();
+  $("editForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const title = $("eTitle").value.trim(); if (!title || !state.store) return;
+    const w = kind === "nota" ? null : fromInputs($("eDate").value, $("eTime").value || "09:00");
+    const alertBefore = w == null || $("eAlert").value === "none" ? null : Number($("eAlert").value);
+    const remindAt = remindFor(w, alertBefore);
+    const base = editing || { id: store.newId(), createdAt: Date.now(), done: false, notifiedAt: null };
+    const item = { ...base, kind, title, place: kind === "cita" ? $("ePlace").value.trim() : "", notes: $("eNotes").value.trim(), at: w, alertBefore, remindAt, repeat: w ? $("eRepeat").value : "", color, notifiedAt: editing && editing.remindAt === remindAt ? editing.notifiedAt : null };
+    store.save(item);
+    $("editor").close();
+    if (!editing && remindAt && remindAt > Date.now()) toast("Clavado", "Te aviso " + relWhen(remindAt) + ".");
+    if (!editing && state.view === "hechas") setView("todo");
+    if (fromDraft) { fromDraft = null; clearDraft("CLAVADO."); }
+  });
+  $("eDelete").onclick = () => {
+    if (!editing) return;
+    if (!delArmed) { delArmed = true; $("eDelete").textContent = "Pulsa otra vez para quitar"; return; }
+    store.remove(editing.id); $("editor").close();
+  };
+
+  // ---------- Pantallas (barra inferior) ----------
+  let screen = "board";
+  $("dock").addEventListener("click", (e) => { const b = e.target.closest("button[data-screen]"); if (b) setScreen(b.dataset.screen); });
+  function setScreen(s) {
+    screen = s;
+    for (const b of $("dock").querySelectorAll("button")) b.setAttribute("aria-selected", String(b.dataset.screen === s));
+    $("board").hidden = s !== "board"; document.querySelector(".head").hidden = s !== "board";
+    document.body.dataset.screen = s;
+    $("calScreen").hidden = s !== "cal"; $("voiceScreen").hidden = s !== "voice";
+    if (s === "voice") bootCrt();
+    $("fab").hidden = s !== "cal";
+    if (s === "cal") renderCalendar();
+    window.scrollTo(0, 0);
+  }
+
+  // ---------- Calendario ----------
+  const cal = { month: (() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d; })(), sel: startOfDay(Date.now()) };
+  $("calPrev").onclick = () => { cal.month.setMonth(cal.month.getMonth() - 1); renderCalendar(); };
+  $("calNext").onclick = () => { cal.month.setMonth(cal.month.getMonth() + 1); renderCalendar(); };
+  function renderCalendar() {
+    const m = cal.month;
+    $("calTitle").textContent = cap(new Intl.DateTimeFormat("es-ES", { month: "long", year: "numeric" }).format(m));
+    const grid = $("calGrid"); grid.textContent = "";
+    for (const d of ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]) { const h = document.createElement("div"); h.className = "dow"; h.textContent = d; grid.append(h); }
+    const first = new Date(m); const shift = (first.getDay() + 6) % 7; first.setDate(1 - shift);
+    const byDay = new Map();
+    for (const it of state.items.values()) { const w = whenOf(it); if (!w || it.kind === "nota") continue; const k = startOfDay(w); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(it); }
+    const today = startOfDay(Date.now());
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(first); d.setDate(first.getDate() + i);
+      if (i >= 35 && d.getMonth() !== m.getMonth()) break;
+      const k = d.getTime();
+      const cell = document.createElement("button"); cell.type = "button";
+      cell.className = "day" + (d.getMonth() !== m.getMonth() ? " out" : "") + (k === today ? " today" : "") + (k === cal.sel ? " sel" : "");
+      const num = document.createElement("span"); num.className = "num"; num.textContent = d.getDate(); cell.append(num);
+      const items = (byDay.get(k) || []).sort((a, b) => whenOf(a) - whenOf(b));
+      items.slice(0, 2).forEach((it) => { const c = document.createElement("span"); c.className = "chipnote"; c.style.setProperty("--c", `var(--note-${it.color || DEFAULT_COLOR[it.kind || "tarea"]})`); c.textContent = fmtTime.format(whenOf(it)) + " " + it.title.replace(/^Ejemplo: /, ""); cell.append(c); });
+      if (items.length > 2) { const mo = document.createElement("span"); mo.className = "more"; mo.textContent = "+" + (items.length - 2); cell.append(mo); }
+      cell.setAttribute("aria-label", fmtDay.format(k) + (items.length ? `, ${items.length} cosas` : ""));
+      cell.onclick = () => { cal.sel = k; renderCalendar(); };
+      grid.append(cell);
+    }
+    const dayItems = (byDay.get(cal.sel) || []).sort((a, b) => whenOf(a) - whenOf(b));
+    $("calDayTitle").textContent = cap(fmtDay.format(cal.sel)) + (dayItems.length ? "" : " · nada apuntado");
+    const box = $("calDay"); box.textContent = "";
+    for (const it of dayItems) box.append(postit(it, Date.now()));
+  }
+
+  // ---------- Asistente ----------
+  const crt = { out: $("crtOut"), busy: false, draft: null, booted: false };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function crtLine(text, cls) { const d = document.createElement("div"); if (cls) d.className = cls; d.textContent = text; crt.out.append(d); $("crtScroll").scrollTop = 1e9; return d; }
+  async function typeLine(text, cls, speed = 14, instant) {
+    if (instant || reduceMotion) return crtLine(text, cls);
+    const d = crtLine("", cls);
+    for (const ch of text) { d.textContent += ch; $("crtScroll").scrollTop = 1e9; await sleep(speed); }
+    return d;
+  }
+  function bootCrt() {
+    if (crt.booted) return; crt.booted = true;
+    crtLine("TABLÓN-DOS v1.0   (C) 1986", "dim");
+    crtLine("MEMORIA: 640K OK   NOTAS: " + [...state.items.values()].filter((i) => !i.done).length, "dim");
+    crtLine("");
+    crtLine("HOLA, DAVID. DIME QUÉ TIENES QUE");
+    crtLine("HACER Y LO CLAVO EN EL TABLÓN.");
+    crtLine("");
+  }
+  async function runAssistant(heard, instant) {
+    if (crt.busy) return; crt.busy = true; $("led").classList.add("busy");
+    bootCrt();
+    if (crt.draft) clearDraft();
+    await typeLine("> " + heard.toUpperCase(), "you", 10, instant);
+    const r = window.TablonParser ? window.TablonParser.parse(heard) : { kind: "tarea", title: heard, place: "", at: null, alertBefore: null, repeat: "", notes: "" };
+    crt.draft = { id: "borrador-voz", ...r, color: DEFAULT_COLOR[r.kind], createdAt: Date.now() };
+    const up = (x) => String(x).toUpperCase();
+    const rows = [""];
+    rows.push("TIPO ....... " + up(KIND[r.kind]));
+    rows.push("QUÉ ........ " + up(r.title));
+    if (r.kind !== "nota") rows.push("CUÁNDO ..... " + (r.at ? up(fmtShort.format(r.at)) + " " + fmtTime.format(r.at) : "SIN FECHA"));
+    if (r.place) rows.push("DÓNDE ...... " + up(r.place));
+    if (r.at) rows.push("AVISO ...... " + up(alertLabel(r.alertBefore).replace(/^Aviso /, "")));
+    if (r.repeat) rows.push("REPITE ..... " + up(repeatLabel[r.repeat]));
+    if (r.notes) rows.push("NOTAS ...... " + up(r.notes));
+    rows.push("", "¿LO CLAVO EN EL TABLÓN? [S/N]");
+    for (const row of rows) await typeLine(row, "", 6, instant);
+    const stuck = $("stuck"); stuck.textContent = "";
+    const n = postit(crt.draft, Date.now()); n.querySelector(".done-btn").remove(); n.querySelector(".open").onclick = () => openEditor(crt.draft); stuck.append(n); stuck.hidden = false;
+    $("retroActions").hidden = false;
+    $("led").classList.remove("busy"); crt.busy = false;
+  }
+  function clearDraft(msg) { crt.draft = null; $("stuck").hidden = true; $("retroActions").hidden = true; if (msg) { crtLine(msg); crtLine(""); } }
+
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null;
+  function dictateFallback(why) {
+    bootCrt();
+    crtLine(why || "PULSA EL MICRÓFONO DEL TECLADO DEL IPHONE Y DICTA.", "dim");
+    $("crtInput").focus();
+  }
+  $("micBtn").onclick = () => {
+    if (crt.busy) return;
+    if (rec) { try { rec.stop(); } catch {} return; }
+    bootCrt();
+    if (!SR) return dictateFallback();
+    let finalText = "", failed = false;
+    const line = crtLine("ESCUCHANDO... (PULSA OTRA VEZ PARA TERMINAR)", "dim");
+    try {
+      rec = new SR(); rec.lang = "es-ES"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    } catch { rec = null; line.remove(); return dictateFallback(); }
+    $("micBtn").classList.add("on"); $("led").classList.add("busy");
+    rec.onresult = (e) => { let t = ""; for (const r of e.results) t += r[0].transcript; finalText = t; line.textContent = "OIGO: " + t.toUpperCase(); };
+    rec.onerror = (e) => { failed = true; line.remove(); if (e.error === "no-speech") crtLine("NO TE HE OÍDO. PRUEBA OTRA VEZ.", "dim"); else dictateFallback(e.error === "not-allowed" || e.error === "service-not-allowed" ? "NO TENGO PERMISO PARA ESCUCHAR. PULSA EL MICRÓFONO DEL TECLADO Y DICTA." : null); };
+    rec.onend = () => { rec = null; $("micBtn").classList.remove("on"); $("led").classList.remove("busy"); if (failed) return; line.remove(); if (finalText.trim()) runAssistant(finalText.trim()); else crtLine("NO TE HE OÍDO. PRUEBA OTRA VEZ.", "dim"); };
+    try { rec.start(); } catch { rec = null; $("micBtn").classList.remove("on"); $("led").classList.remove("busy"); line.remove(); dictateFallback(); }
+  };
+  $("pinIt").onclick = () => {
+    const d = crt.draft; if (!d) return;
+    const { id, ...rest } = d;
+    const remindAt = remindFor(d.at ?? null, d.alertBefore ?? null);
+    store.save({ ...rest, id: store.newId(), done: false, remindAt, notifiedAt: null });
+    clearDraft("> S\nCLAVADO." + (remindAt ? " TE AVISO " + relWhen(remindAt).toUpperCase() + "." : ""));
+  };
+  $("editIt").onclick = () => { if (crt.draft) openEditor(crt.draft); };
+  $("dropIt").onclick = () => clearDraft("> N\nDESCARTADO.");
+  $("crtForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const v = $("crtInput").value.trim(); $("crtInput").value = "";
+    if (!v) return;
+    if (crt.draft && /^s(í|i)?$/i.test(v)) return $("pinIt").onclick();
+    if (crt.draft && /^no?$/i.test(v)) return $("dropIt").onclick();
+    runAssistant(v);
+  });
+  $("crt").addEventListener("click", () => $("crtInput").focus());
+  window.__demo = { setScreen, runAssistant, openEditor, renderCalendar, state };
+
+  // ---------- Arranque ----------
+  const mark = () => { state.interacted = true; };
+  document.addEventListener("pointerdown", mark, { once: true, capture: true });
+  document.addEventListener("keydown", mark, { once: true, capture: true });
+  try { const v = localStorage.getItem("mi-tablon-view"); if (["todo", "hoy", "citas", "notas", "hechas"].includes(v)) state.view = v; } catch {}
+  setView(state.view);
+  setInterval(render, 60000);
+  initStore();
+  initNotifications();
+  if (location.hash === "#calendario") setScreen("cal");
+  if (location.hash === "#asistente") setScreen("voice");
+})();
+</script>
+</body>
+</html>
