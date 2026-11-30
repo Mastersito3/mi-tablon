@@ -102,6 +102,14 @@ async function sendPush(env, sub, message) {
     },
     body,
   });
+  // Guarda los últimos resultados (sin contenido del aviso) para poder ver qué responde Apple.
+  try {
+    const reason = res.ok ? "" : (await res.text()).slice(0, 200);
+    const row = await env.DB.prepare("SELECT v FROM config WHERE k = 'envios'").first();
+    const log = row ? JSON.parse(row.v) : [];
+    log.unshift({ at: new Date().toISOString(), host: new URL(sub.endpoint).host, status: res.status, reason });
+    await env.DB.prepare("INSERT INTO config (k, v) VALUES ('envios', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v").bind(JSON.stringify(log.slice(0, 15))).run();
+  } catch {}
   if (res.status === 404 || res.status === 410) {
     await env.DB.prepare("DELETE FROM subs WHERE endpoint = ?").bind(sub.endpoint).run();
   }

@@ -1,0 +1,33 @@
+# Revisa el servidor de avisos sin mostrar el contenido de los post-its:
+# cuántos móviles hay apuntados, cuántos avisos hay pendientes y qué respondió Apple en los últimos envíos.
+name: Diagnóstico de avisos
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Consultar la base de datos
+        working-directory: worker
+        run: |
+          set -uo pipefail
+          npm install -g wrangler@3.114.0 >/dev/null
+          q() { echo "== $1"; wrangler d1 execute mi-tablon --remote --json --command "$1" 2>&1 | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{try{const j=JSON.parse(s.slice(s.indexOf("[")));console.log(JSON.stringify(j[0].results,null,1))}catch(e){console.log(s.slice(-800))}})'; }
+          q "SELECT COUNT(*) AS moviles, COUNT(DISTINCT user) AS tablones, GROUP_CONCAT(DISTINCT substr(endpoint, 9, instr(substr(endpoint, 9), '/') - 1)) AS servicios FROM subs"
+          q "SELECT COUNT(*) AS postits, SUM(remind_at IS NOT NULL) AS con_aviso, SUM(remind_at IS NOT NULL AND remind_at > unixepoch()*1000) AS avisos_futuros, SUM(notified_at IS NOT NULL) AS avisados, datetime(MAX(notified_at)/1000, 'unixepoch') AS ultimo_avisado, datetime(MIN(CASE WHEN remind_at > unixepoch()*1000 THEN remind_at END)/1000, 'unixepoch') AS proximo FROM items"
+          q "SELECT COUNT(*) AS vencidos_sin_avisar FROM items WHERE remind_at IS NOT NULL AND remind_at <= unixepoch()*1000 AND (notified_at IS NULL OR notified_at <> remind_at)"
+          q "SELECT v AS ultimos_envios FROM config WHERE k = 'envios'"
+          q "SELECT COUNT(*) AS hay_claves_vapid FROM config WHERE k LIKE 'vapid%'"
+          echo "== Servidor"; curl -s -m 10 https://mi-tablon-avisos.davidx470.workers.dev/ ; echo
