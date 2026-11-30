@@ -228,6 +228,58 @@ dialog::backdrop { background: rgb(30 18 8 / .55); }
 .toast .row { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .toast .pin { --pin: var(--pin-blue); }
 body:not([data-screen="board"]) .slip { display: none !important; }
+/* ---------- Pared con varios tablones de corcho (pestaña Tablones) ---------- */
+body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) {
+  background-color: #ddd1bb;
+  background-image:
+    radial-gradient(circle at 30% 40%, rgb(255 255 255 / .18) 0 1px, transparent 1.4px),
+    radial-gradient(circle at 70% 70%, rgb(0 0 0 / .05) 0 1px, transparent 1.4px),
+    radial-gradient(ellipse at 50% 0%, #efe6d4, transparent 70%),
+    linear-gradient(to bottom, #e4d9c4, #cfc1a7);
+  background-size: 5px 5px, 9px 9px, 100% 100%, 100% 100%;
+  box-shadow: none;
+}
+.board.walled { display: block; }
+.wall-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 26px; }
+.wall-bar .hint { font: 400 15px/1.3 var(--font-hand); color: var(--ink-soft); flex: 1 1 220px; }
+.wall { position: relative; min-height: 300px; }
+.cb {
+  position: absolute; border: 14px solid #74491f;
+  border-image: linear-gradient(135deg, #9a6838, #6a4220 30%, #8c5c30 55%, #5a3818 80%, #8a5a2e) 1;
+  background-color: var(--cork);
+  background-image:
+    radial-gradient(circle at 20% 30%, rgb(255 255 255 / .10) 0 1.2px, transparent 1.6px),
+    radial-gradient(circle at 70% 80%, rgb(0 0 0 / .16) 0 1.4px, transparent 1.8px),
+    radial-gradient(circle at 40% 60%, rgb(0 0 0 / .10) 0 1px, transparent 1.4px),
+    radial-gradient(ellipse at 50% 0%, var(--cork-light), transparent 75%);
+  background-size: 7px 7px, 11px 11px, 5px 5px, 100% 100%;
+  box-shadow: 0 2px 0 rgb(255 255 255 / .25), 0 18px 26px -10px rgb(0 0 0 / .55), inset 0 0 16px rgb(0 0 0 / .35);
+}
+.cb.moving { z-index: 80 !important; box-shadow: 0 30px 40px -12px rgb(0 0 0 / .6), inset 0 0 16px rgb(0 0 0 / .35); }
+.cb .plate {
+  position: absolute; top: -27px; left: 50%; transform: translateX(-50%); z-index: 5;
+  max-width: calc(100% - 20px); padding: 4px 16px 3px; border: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font: 700 17px/1.2 var(--font-hand); color: #3b2a12;
+  background: linear-gradient(180deg, #f3dc8e, #d4ae4c 55%, #b8902f); border-radius: 3px;
+  box-shadow: 0 2px 4px rgb(0 0 0 / .4), inset 0 1px 0 rgb(255 255 255 / .6);
+  touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none;
+}
+.cb .plate::before, .cb .plate::after { content: ""; position: absolute; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: #7a5a1c; }
+.cb .plate::before { left: 5px; } .cb .plate::after { right: 5px; }
+.cb .grip {
+  position: absolute; right: -14px; bottom: -14px; width: 34px; height: 34px; z-index: 5; border: 0; padding: 0;
+  background: linear-gradient(135deg, transparent 52%, rgb(255 240 210 / .8) 53% 58%, transparent 59% 66%, rgb(255 240 210 / .8) 67% 72%, transparent 73%);
+  touch-action: none; cursor: nwse-resize;
+}
+.cb .note { position: absolute; min-height: 140px; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.cb .note .txt { display: none; }
+.cb .note .place { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cb .note h3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
+.cb .note.lifted { z-index: 90; transition: none; box-shadow: 0 1px 1px rgb(0 0 0 / .12), 10px 26px 26px -8px rgb(0 0 0 / .5); pointer-events: none; }
+.cb .note:hover { transform: rotate(var(--r, 0deg)); }
+.cb .empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px; font: 400 17px/1.3 var(--font-hand); color: rgb(255 248 235 / .9); text-shadow: 0 1px 2px rgb(0 0 0 / .45); pointer-events: none; }
+
 .s-text { margin: 0; font-size: 14px; color: var(--ink-soft); }
 .foot-note .btn { font-family: var(--font-ui); background: rgb(250 244 226 / .92); color: var(--ink); text-shadow: none; }
 .foot-note { font: 400 16px/1.3 var(--font-hand); color: rgb(255 248 235 / .92); text-shadow: 0 1px 2px rgb(0 0 0 / .45); text-align: center; }
@@ -367,7 +419,8 @@ body:not([data-screen="board"]) .slip { display: none !important; }
       </div>
     </div>
     <nav class="tabs" id="tabs" role="tablist" aria-label="Qué ver">
-      <button role="tab" data-view="todo" aria-selected="true">Todo<span class="n" id="n-todo"></span></button>
+      <button role="tab" data-view="tablones" aria-selected="true">Tablones</button>
+      <button role="tab" data-view="todo" aria-selected="false">Todo<span class="n" id="n-todo"></span></button>
       <button role="tab" data-view="hoy" aria-selected="false">Hoy<span class="n" id="n-hoy"></span></button>
       <button role="tab" data-view="citas" aria-selected="false">Citas<span class="n" id="n-citas"></span></button>
       <button role="tab" data-view="notas" aria-selected="false">Notas<span class="n" id="n-notas"></span></button>
@@ -553,6 +606,19 @@ body:not([data-screen="board"]) .slip { display: none !important; }
   </form>
 </dialog>
 
+<dialog id="boardDlg" aria-labelledby="bHeading">
+  <form method="dialog" class="sheet" style="--c: var(--paper)" id="boardForm">
+    <span class="pin"></span>
+    <h2 id="bHeading">Tablón</h2>
+    <div class="fields">
+      <label>Nombre
+        <input type="text" id="bName" maxlength="40" autocomplete="off" placeholder="Casa, Trabajo, Compras…">
+      </label>
+      <p class="s-text">Para moverlo, arrastra la placa con su nombre. Para hacerlo más grande o más pequeño, arrastra la esquina de abajo a la derecha.</p>
+    </div>
+    <div class="actions"><button type="button" class="btn danger" id="bDelete">Quitar este tablón</button><div><button type="button" class="btn" id="bCancel">Cerrar</button> <button type="submit" class="btn ink">Guardar</button></div></div>
+  </form>
+</dialog>
 <dialog id="settings" aria-labelledby="sHeading">
   <form method="dialog" class="sheet" style="--c: var(--paper)">
     <span class="pin"></span>
@@ -613,7 +679,8 @@ body:not([data-screen="board"]) .slip { display: none !important; }
   const PINS = ["var(--pin-red)", "var(--pin-blue)", "var(--pin-green)", "var(--pin-yellow)"];
   const repeatLabel = { daily: "cada día", weekly: "cada semana", monthly: "cada mes" };
 
-  const state = { items: new Map(), view: "todo", store: null, desktop: null, interacted: false };
+  const BOARD = "tablon", GENERAL = "tablon-general"; // tablones de corcho de la pared
+  const state = { items: new Map(), view: "tablones", store: null, desktop: null, interacted: false };
 
   // ---------- Fechas ----------
   const fmtDay = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "long" });
@@ -715,6 +782,13 @@ body:not([data-screen="board"]) .slip { display: none !important; }
       if (!API) return;
       pending[item.id] = "save"; savePending();
       await flush();
+    },
+    async saveMany(items, quiet) {
+      const now = Date.now();
+      for (const it of items) { state.items.set(it.id, { ...it, updatedAt: now, tz: TZ }); if (API) pending[it.id] = "save"; }
+      this.persist(); if (!quiet) render();
+      if (!API) return;
+      savePending(); await flush();
     },
     async remove(id) {
       state.items.delete(id); this.persist(); render();
@@ -827,7 +901,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
   const shownHere = new Set();
   async function checkReminders() {
     const now = Date.now();
-    for (const it of [...state.items.values()]) {
+    for (const it of notesAll()) {
       if (it.done || it.remindAt == null || it.remindAt > now || it.notifiedAt === it.remindAt) continue;
       const key = it.id + "@" + it.remindAt;
       if (now - it.remindAt < 3 * MIN && !shownHere.has(key)) {
@@ -848,7 +922,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { render(); pull().then(checkReminders); } });
   function updateBadge() {
     if (!navigator.setAppBadge) return;
-    const n = [...state.items.values()].filter((i) => !i.done && i.kind !== "nota" && whenOf(i) && whenOf(i) < startOfDay(Date.now()) + DAY).length;
+    const n = notesAll().filter((i) => !i.done && i.kind !== "nota" && whenOf(i) && whenOf(i) < startOfDay(Date.now()) + DAY).length;
     (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
   }
 
@@ -941,7 +1015,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
 
   // ---------- Tablón ----------
   function sections() {
-    const all = [...state.items.values()];
+    const all = notesAll();
     const open = all.filter((i) => !i.done);
     const endToday = startOfDay(Date.now()) + DAY, now = Date.now();
     const dated = open.filter((i) => i.kind !== "nota" && whenOf(i));
@@ -990,13 +1064,16 @@ body:not([data-screen="board"]) .slip { display: none !important; }
 
   function render() {
     const now = Date.now();
-    const pending = [...state.items.values()].filter((i) => !i.done && i.kind !== "nota" && whenOf(i) && whenOf(i) < startOfDay(now) + DAY).length;
+    const pending = notesAll().filter((i) => !i.done && i.kind !== "nota" && whenOf(i) && whenOf(i) < startOfDay(now) + DAY).length;
     $("today").textContent = cap(fmtDay.format(now)) + (pending ? ` · ${pending} ${pending === 1 ? "cosa" : "cosas"} para hoy` : " · nada con hora hoy");
 
     const board = $("board");
     board.textContent = "";
+    document.body.classList.toggle("wallmode", state.view === "tablones");
+    board.classList.toggle("walled", state.view === "tablones");
     if (!state.store) { board.append(slip("Cargando tu tablón…", "")); return; }
     const groups = sections();
+    if (state.view === "tablones") { renderWall(board, now); $("footNote").textContent = API ? "Tu tablón se guarda en tu móvil y en tu servidor de avisos." : "Tu tablón se guarda en este dispositivo."; return; }
     const showPad = state.view !== "hechas";
 
     if (!groups.length) {
@@ -1011,7 +1088,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
         hechas: ["Aún no has terminado nada", "Pulsa el círculo de un post-it para darlo por hecho."],
       }[state.view];
       const s = slip(msg[0], msg[1]);
-      if (state.items.size === 0) { const b = document.createElement("button"); b.className = "btn small"; b.type = "button"; b.textContent = "Probar con ejemplos"; b.onclick = addExamples; s.append(b); }
+      if (notesAll().length === 0) { const b = document.createElement("button"); b.className = "btn small"; b.type = "button"; b.textContent = "Probar con ejemplos"; b.onclick = addExamples; s.append(b); }
       board.append(s);
     }
     groups.forEach((g, gi) => {
@@ -1025,6 +1102,242 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     if (typeof screen !== "undefined" && screen === "cal") renderCalendar();
     $("footNote").textContent = API ? "Tu tablón se guarda en tu móvil y en tu servidor de avisos." : "Tu tablón se guarda en este dispositivo.";
   }
+
+  // ---------- Pared con varios tablones de corcho ----------
+  // Cada tablón es un elemento más (kind "tablon") para que se sincronice como los post-its.
+  // Su posición: x y w como fracción del ancho de la pared; y y h en píxeles.
+  // Cada post-it guarda pos = { b: tablón, x: fracción del hueco libre, y: píxeles }.
+  function notesAll() { return [...state.items.values()].filter((i) => i.kind !== BOARD); }
+  function boardsAll() {
+    const bs = [...state.items.values()].filter((i) => i.kind === BOARD);
+    if (!bs.some((b) => b.id === GENERAL)) bs.push({ id: GENERAL, kind: BOARD, title: "General", x: 0, y: 0, w: 1, h: 420, createdAt: 0, virtual: true });
+    return bs.sort((a, b) => (a.z || 0) - (b.z || 0) || (a.createdAt || 0) - (b.createdAt || 0));
+  }
+  const lastBoard = () => { const id = lsGet("mi-tablon-ultimo-tablon", GENERAL); return boardsAll().some((b) => b.id === id) ? id : GENERAL; };
+  const setLastBoard = (id) => lsSet("mi-tablon-ultimo-tablon", id);
+  const FRAME = 14, NOTE_H = 196, GAP = 12;
+  // Posición horizontal del post-it en píxeles, sin salirse del corcho.
+  const posX = (pos, room) => Math.max(0, Math.min(room, pos.px ?? (pos.x ?? 0) * room));
+  const wallWidth = () => $("board").clientWidth || Math.min(1100, window.innerWidth - 44);
+  const noteW = (W) => (W < 520 ? 138 : 160);
+  function boardRect(b, W) {
+    const bw = Math.max(Math.min(W, 290), Math.min(W, (b.w ?? 1) * W));
+    return { x: Math.max(0, Math.min(W - bw, (b.x ?? 0) * W)), y: Math.max(0, b.y ?? 0), w: bw, h: Math.max(220, b.h ?? 380) };
+  }
+  // Busca un hueco libre para un post-it nuevo dentro de un tablón.
+  function freeSpot(boardId, W, taken) {
+    const b = boardsAll().find((x) => x.id === boardId) || boardsAll()[0];
+    const inner = boardRect(b, W).w - FRAME * 2, nw = noteW(W);
+    const cols = Math.max(1, Math.floor((inner - 12) / (nw + GAP)));
+    const room = Math.max(1, inner - nw);
+    const rects = taken.filter((r) => r.b === boardId);
+    for (let row = 0; row < 200; row++) for (let c = 0; c < cols; c++) {
+      const x = 12 + c * (nw + GAP), y = 22 + row * (NOTE_H + GAP + 8);
+      if (!rects.some((r) => x < r.x + nw + 6 && r.x < x + nw + 6 && y < r.y + NOTE_H + 6 && r.y < y + NOTE_H + 6)) {
+        rects.push({ b: boardId, x, y }); taken.push({ b: boardId, x, y });
+        return { b: boardId, px: Math.min(room, x), y };
+      }
+    }
+    return { b: boardId, px: 0, y: 22 };
+  }
+  // Los post-its sin sitio (nuevos, o de un tablón que se quitó) se clavan en el último tablón usado.
+  function ensurePlaced(W) {
+    const ids = new Set(boardsAll().map((b) => b.id));
+    const open = notesAll().filter((i) => !i.done);
+    const taken = [];
+    for (const it of open) if (it.pos && ids.has(it.pos.b)) {
+      const b = boardsAll().find((x) => x.id === it.pos.b), room = Math.max(1, boardRect(b, W).w - FRAME * 2 - noteW(W));
+      taken.push({ b: it.pos.b, x: posX(it.pos, room), y: it.pos.y });
+    }
+    const target = lastBoard();
+    const fix = open.filter((it) => !it.pos || !ids.has(it.pos.b)).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
+      .map((it) => ({ ...it, pos: freeSpot(target, W, taken) }));
+    if (fix.length) store.saveMany(fix, true);
+  }
+
+  function renderWall(board, now) {
+    const W = wallWidth();
+    ensurePlaced(W);
+    const bar = document.createElement("div"); bar.className = "wall-bar";
+    const add = document.createElement("button"); add.type = "button"; add.className = "btn ink small"; add.textContent = "+ Nuevo tablón"; add.onclick = newBoard;
+    const nb = document.createElement("button"); nb.type = "button"; nb.className = "btn small"; nb.textContent = "+ Post-it"; nb.onclick = () => openEditor(null);
+    const hint = document.createElement("span"); hint.className = "hint";
+    hint.textContent = "Mantén pulsado un post-it para moverlo, también a otro tablón. Arrastra la placa del nombre para mover el tablón.";
+    bar.append(nb, add, hint);
+    if (!notesAll().length) { const ex = document.createElement("button"); ex.type = "button"; ex.className = "btn small"; ex.textContent = "Probar con ejemplos"; ex.onclick = addExamples; bar.append(ex); }
+    const wall = document.createElement("div"); wall.className = "wall";
+    board.append(bar, wall);
+    const boards = boardsAll(), nw = noteW(W);
+    const notes = notesAll().filter((i) => !i.done && i.pos);
+    let bottom = 0;
+    boards.forEach((b, zi) => {
+      const r = boardRect(b, W);
+      const el = document.createElement("div"); el.className = "cb"; el.dataset.id = b.id;
+      Object.assign(el.style, { left: r.x + "px", top: r.y + 30 + "px", width: r.w + "px", height: r.h + "px", zIndex: String(zi + 1) });
+      const mine = notes.filter((n) => n.pos.b === b.id).sort((a, c) => (a.pos.y - c.pos.y) || (a.pos.x - c.pos.x));
+      const plate = document.createElement("button"); plate.type = "button"; plate.className = "plate";
+      plate.textContent = b.title + (mine.length ? " · " + mine.length : "");
+      const grip = document.createElement("button"); grip.type = "button"; grip.className = "grip"; grip.setAttribute("aria-label", "Cambiar el tamaño de " + b.title);
+      el.append(plate, grip);
+      if (!mine.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "Tablón vacío. Mantén pulsado un post-it y suéltalo aquí."; el.append(e); }
+      const room = Math.max(1, r.w - FRAME * 2 - nw);
+      for (const it of mine) {
+        const n = postit(it, now, true);
+        Object.assign(n.style, { left: posX(it.pos, room) + "px", top: it.pos.y + "px", width: nw + "px" });
+        dragNote(n, it, el);
+        el.append(n);
+      }
+      boardHandles(el, b, plate, grip);
+      wall.append(el);
+    });
+    // Los tablones crecen hacia abajo si los post-its no caben.
+    requestAnimationFrame(() => {
+      for (const el of wall.querySelectorAll(".cb")) {
+        let need = 0;
+        for (const n of el.querySelectorAll(".note")) need = Math.max(need, n.offsetTop + n.offsetHeight + 18);
+        if (need + FRAME * 2 > el.offsetHeight) el.style.height = need + FRAME * 2 + "px";
+        bottom = Math.max(bottom, el.offsetTop + el.offsetHeight);
+      }
+      wall.style.height = bottom + 30 + "px";
+    });
+  }
+
+  // Arrastrar un post-it: con el dedo, manteniéndolo pulsado un momento (así la pantalla sigue
+  // pudiendo desplazarse); con ratón, directamente.
+  let dragging = null;
+  document.addEventListener("touchmove", (e) => { if (dragging) e.preventDefault(); }, { passive: false });
+  function dragNote(n, it, boardEl) {
+    n.addEventListener("click", (e) => { if (n._dragged) { e.stopPropagation(); e.preventDefault(); } }, true);
+    n.addEventListener("pointerdown", (e) => {
+      if (e.button > 0 || e.target.closest(".chk, .done-btn")) return;
+      const sx = e.clientX, sy = e.clientY, sScroll = window.scrollY, touch = e.pointerType !== "mouse";
+      let lifted = false, cx = sx, cy = sy, timer = null, raf = 0;
+      const lift = () => {
+        lifted = true; dragging = n; n._dragged = true;
+        boardEl.style.zIndex = "70"; n.classList.add("lifted");
+        try { n.setPointerCapture(e.pointerId); } catch {}
+        if (navigator.vibrate) navigator.vibrate(15);
+        const loop = () => { // si llevas el post-it al borde, la pantalla se desplaza
+          const edge = 90, dockTop = window.innerHeight - 120;
+          if (cy > dockTop - edge) window.scrollBy(0, 9); else if (cy < edge) window.scrollBy(0, -9);
+          place(); raf = requestAnimationFrame(loop);
+        };
+        raf = requestAnimationFrame(loop);
+      };
+      const place = () => { n.style.transform = `translate(${cx - sx}px, ${cy - sy + window.scrollY - sScroll}px) rotate(0deg) scale(1.06)`; };
+      if (touch) timer = setTimeout(lift, 380);
+      const move = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        cx = ev.clientX; cy = ev.clientY;
+        if (!lifted) {
+          const d = Math.hypot(cx - sx, cy - sy);
+          if (touch && d > 10) end(); // era un desplazamiento de la pantalla
+          else if (!touch && d > 5) lift();
+          return;
+        }
+        place();
+      };
+      const end = (ev) => {
+        clearTimeout(timer); cancelAnimationFrame(raf);
+        window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", end); window.removeEventListener("pointercancel", cancel);
+        if (!lifted) return;
+        dragging = null; setTimeout(() => { n._dragged = false; }, 60);
+        drop(n, it, ev ? ev.clientX : cx, ev ? ev.clientY : cy);
+      };
+      const cancel = () => { clearTimeout(timer); cancelAnimationFrame(raf); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", end); window.removeEventListener("pointercancel", cancel); dragging = null; n._dragged = false; render(); };
+      window.addEventListener("pointermove", move); window.addEventListener("pointerup", end); window.addEventListener("pointercancel", cancel);
+    });
+  }
+  function drop(n, it, x, y) {
+    const target = document.elementsFromPoint(x, y).map((el) => el.closest && el.closest(".cb")).find(Boolean);
+    if (!target) { render(); return; }
+    const W = wallWidth(), b = boardsAll().find((bb) => bb.id === target.dataset.id);
+    const tr = target.getBoundingClientRect(), nr = n.getBoundingClientRect();
+    const r = boardRect(b, W), nw = noteW(W), room = Math.max(1, r.w - FRAME * 2 - nw);
+    // Posición de la esquina del post-it (sin la escala del arrastre) dentro del corcho.
+    const left = nr.left + (nr.width - nw * 1.0) / 2 - tr.left - FRAME, top = nr.top + nr.height * 0.03 - tr.top - FRAME;
+    const cur = state.items.get(it.id) || it;
+    setLastBoard(b.id);
+    store.save({ ...cur, pos: { b: b.id, px: Math.round(Math.max(0, Math.min(room, left))), y: Math.max(8, Math.round(top)) } });
+  }
+
+  // Mover (placa) y cambiar el tamaño (esquina) de un tablón.
+  function boardHandles(el, b, plate, grip) {
+    const drag = (handle, onMove, onTap) => handle.addEventListener("pointerdown", (e) => {
+      if (e.button > 0) return;
+      e.preventDefault();
+      const sx = e.clientX, sy = e.clientY, start = { left: el.offsetLeft, top: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
+      let moved = false;
+      try { handle.setPointerCapture(e.pointerId); } catch {}
+      const move = (ev) => {
+        const dx = ev.clientX - sx, dy = ev.clientY - sy;
+        if (!moved && Math.hypot(dx, dy) < 6) return;
+        if (!moved) { moved = true; dragging = el; el.classList.add("moving"); }
+        onMove(start, dx, dy);
+      };
+      const up = () => {
+        handle.removeEventListener("pointermove", move); handle.removeEventListener("pointerup", up); handle.removeEventListener("pointercancel", up);
+        dragging = null; el.classList.remove("moving");
+        if (!moved) { onTap && onTap(); return; }
+        const W = wallWidth();
+        const cur = state.items.get(b.id) || b;
+        const { virtual, ...rest } = cur;
+        setLastBoard(b.id);
+        store.save({ ...rest, x: el.offsetLeft / W, y: Math.max(0, el.offsetTop - 30), w: el.offsetWidth / W, h: el.offsetHeight, z: Date.now(), createdAt: rest.createdAt || Date.now() });
+      };
+      handle.addEventListener("pointermove", move); handle.addEventListener("pointerup", up); handle.addEventListener("pointercancel", up);
+    });
+    drag(plate, (s, dx, dy) => {
+      const W = wallWidth();
+      el.style.left = Math.max(0, Math.min(W - s.w, s.left + dx)) + "px";
+      el.style.top = Math.max(30, s.top + dy) + "px";
+    }, () => openBoard(b));
+    drag(grip, (s, dx, dy) => {
+      const W = wallWidth();
+      el.style.width = Math.max(Math.min(W, 290), Math.min(W - s.left, s.w + dx)) + "px";
+      el.style.height = Math.max(220, s.h + dy) + "px";
+    });
+  }
+
+  function newBoard() {
+    const W = wallWidth(), bs = boardsAll();
+    const bottom = Math.max(0, ...bs.map((b) => { const r = boardRect(b, W); return r.y + r.h; }), ...[...document.querySelectorAll(".wall .cb")].map((el) => el.offsetTop - 30 + el.offsetHeight));
+    const n = bs.length + 1;
+    const b = { id: "tablon-" + store.newId(), kind: BOARD, title: "Tablón " + n, x: 0, y: bottom + 50, w: W < 700 ? 1 : 0.48, h: 340, z: Date.now(), createdAt: Date.now() };
+    store.save(b);
+    openBoard(b, true);
+    setTimeout(() => { const el = document.querySelector(`.cb[data-id="${b.id}"]`); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 350);
+  }
+  let boardEditing = null, boardDelArmed = false;
+  function openBoard(b, fresh) {
+    boardEditing = b; boardDelArmed = false;
+    $("bHeading").textContent = fresh ? "Tablón nuevo" : "Tablón";
+    $("bName").value = b.title;
+    $("bDelete").hidden = b.id === GENERAL; $("bDelete").textContent = "Quitar este tablón";
+    $("boardDlg").showModal();
+    setTimeout(() => { $("bName").focus(); $("bName").select(); }, 30);
+  }
+  $("bCancel").onclick = () => $("boardDlg").close();
+  $("boardForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const b = boardEditing; if (!b) return;
+    const name = $("bName").value.trim().slice(0, 40) || b.title;
+    const { virtual, ...rest } = state.items.get(b.id) || b;
+    store.save({ ...rest, title: name, createdAt: rest.createdAt || Date.now() });
+    $("boardDlg").close();
+  });
+  $("bDelete").onclick = () => {
+    const b = boardEditing; if (!b || b.id === GENERAL) return;
+    if (!boardDelArmed) { boardDelArmed = true; $("bDelete").textContent = "Pulsa otra vez: sus post-its pasan a General"; return; }
+    setLastBoard(GENERAL);
+    const moved = notesAll().filter((i) => i.pos && i.pos.b === b.id).map((i) => { const { pos, ...rest } = i; return rest; });
+    if (moved.length) store.saveMany(moved, true);
+    store.remove(b.id);
+    $("boardDlg").close();
+    toast("Tablón quitado", moved.length ? "Sus post-its están ahora en General." : b.title);
+  };
+  let wallResize = 0;
+  window.addEventListener("resize", () => { clearTimeout(wallResize); wallResize = setTimeout(() => { if (state.view === "tablones" && !dragging) render(); }, 200); });
 
   function slip(title, text) {
     const s = document.createElement("div"); s.className = "empty-slip";
@@ -1042,7 +1355,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     return b;
   }
 
-  function postit(it, now) {
+  function postit(it, now, compact) {
     const w = whenOf(it);
     const late = !it.done && it.kind !== "nota" && w && w < now;
     const n = document.createElement("article");
@@ -1074,7 +1387,8 @@ body:not([data-screen="board"]) .slip { display: none !important; }
       const ul = document.createElement("ul"); ul.className = "checks";
       // Primero lo que falta; lo tachado, al final.
       const shown = [...list.filter((c) => !c.done), ...list.filter((c) => c.done)];
-      for (const c of shown.slice(0, 7)) {
+      const maxShow = compact ? 3 : 7;
+      for (const c of shown.slice(0, maxShow)) {
         const li = document.createElement("li"); if (c.done) li.className = "on";
         const b = document.createElement("button"); b.type = "button"; b.className = "chk"; b.innerHTML = tickSvg;
         b.setAttribute("aria-label", (c.done ? "Desmarcar " : "Marcar ") + c.text);
@@ -1082,7 +1396,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
         const t = document.createElement("span"); t.textContent = c.text;
         li.append(b, t); ul.append(li);
       }
-      if (shown.length > 7) { const li = document.createElement("li"); li.className = "more"; li.textContent = "y " + (shown.length - 7) + " más"; ul.append(li); }
+      if (shown.length > maxShow) { const li = document.createElement("li"); li.className = "more"; li.textContent = "y " + (shown.length - maxShow) + " más"; ul.append(li); }
       n.append(ul);
     }
 
@@ -1234,6 +1548,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     for (const b of $("dock").querySelectorAll("button")) b.setAttribute("aria-selected", String(b.dataset.screen === s));
     $("board").hidden = s !== "board"; document.querySelector(".head").hidden = s !== "board";
     document.body.dataset.screen = s;
+    if (s === "board" && state.view === "tablones") requestAnimationFrame(render);
     $("calScreen").hidden = s !== "cal"; $("voiceScreen").hidden = s !== "voice";
     if (s !== "voice" && typeof stopListening === "function") stopListening(true);
     $("fab").hidden = s !== "cal";
@@ -1252,7 +1567,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     for (const d of ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]) { const h = document.createElement("div"); h.className = "dow"; h.textContent = d; grid.append(h); }
     const first = new Date(m); const shift = (first.getDay() + 6) % 7; first.setDate(1 - shift);
     const byDay = new Map();
-    for (const it of state.items.values()) { const w = whenOf(it); if (!w || it.kind === "nota") continue; const k = startOfDay(w); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(it); }
+    for (const it of notesAll()) { const w = whenOf(it); if (!w || it.kind === "nota") continue; const k = startOfDay(w); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(it); }
     const today = startOfDay(Date.now());
     for (let i = 0; i < 42; i++) {
       const d = new Date(first); d.setDate(first.getDate() + i);
@@ -1288,7 +1603,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
   function bootCrt() {
     if (!pc.on || crt.booted) return; crt.booted = true;
     crtLine("TABLÓN-DOS v1.0   (C) 1986", "dim");
-    crtLine("MEMORIA: 640K OK   NOTAS: " + [...state.items.values()].filter((i) => !i.done).length, "dim");
+    crtLine("MEMORIA: 640K OK   NOTAS: " + notesAll().filter((i) => !i.done).length, "dim");
     crtLine("");
     crtLine("HOLA" + (userName() ? ", " + userName().toUpperCase() : "") + ". DIME QUÉ TIENES QUE");
     crtLine("HACER Y LO CLAVO EN EL TABLÓN.");
@@ -1405,7 +1720,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     await sleep(reduceMotion ? 0 : 750);
     $("crt").classList.remove("on-anim");
     await typeLine("TABLÓN-DOS v1.0   (C) 1986", "dim", 12);
-    await typeLine("MEMORIA: 640K OK   NOTAS: " + [...state.items.values()].filter((i) => !i.done).length, "dim", 12);
+    await typeLine("MEMORIA: 640K OK   NOTAS: " + notesAll().filter((i) => !i.done).length, "dim", 12);
     crtLine("");
     const name = userName();
     if (name) {
@@ -1527,7 +1842,9 @@ body:not([data-screen="board"]) .slip { display: none !important; }
   const mark = () => { state.interacted = true; };
   document.addEventListener("pointerdown", mark, { once: true, capture: true });
   document.addEventListener("keydown", mark, { once: true, capture: true });
-  try { const v = localStorage.getItem("mi-tablon-view"); if (["todo", "hoy", "citas", "notas", "hechas"].includes(v)) state.view = v; } catch {}
+  try { const v = localStorage.getItem("mi-tablon-view"); if (["tablones", "todo", "hoy", "citas", "notas", "hechas"].includes(v)) state.view = v;
+    // La primera vez tras añadir los tablones, se abre en ellos.
+    if (!localStorage.getItem("mi-tablon-tablones-visto")) { state.view = "tablones"; localStorage.setItem("mi-tablon-tablones-visto", "1"); } } catch {}
   setView(state.view);
   setInterval(render, 60000);
   initStore();
