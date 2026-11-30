@@ -520,6 +520,17 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     <div class="fields">
       <p class="s-text" id="sStatus"></p>
       <button type="button" class="btn" id="testBtn">Mandarme un aviso de prueba</button>
+      <div id="sumWrap" class="fields">
+        <div class="row2">
+          <label>Resumen cada mañana
+            <select id="sumOn"><option value="1">Sí</option><option value="0">No, gracias</option></select>
+          </label>
+          <label>A las
+            <input type="time" id="sumTime" value="08:30">
+          </label>
+        </div>
+        <p class="s-text">Cada mañana te llega un aviso con lo que tienes ese día.</p>
+      </div>
       <div id="calWrap" class="fields">
         <label>Calendario del iPhone</label>
         <p class="s-text">Tus citas y post-its con fecha salen también en el Calendario del iPhone y se actualizan solos.</p>
@@ -794,7 +805,8 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     $("sCode").value = token();
     $("sStatus").textContent = !API ? "Esta app aún no está conectada al servidor de avisos." : online ? "Conectado al servidor de avisos." : "Ahora mismo no hay conexión con el servidor de avisos.";
     $("testBtn").hidden = !API;
-    $("calWrap").hidden = !API;
+    $("calWrap").hidden = $("sumWrap").hidden = !API;
+    if (API) api("/api/prefs").then((p) => { $("sumOn").value = p.summary ? "1" : "0"; $("sumTime").value = p.summaryTime; $("sumTime").disabled = !p.summary; }).catch(() => {});
     $("calUrl").hidden = $("calHelp").hidden = $("calBtns").hidden = true;
     $("pasteWrap").hidden = true;
     $("settings").showModal();
@@ -812,6 +824,20 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     if (swReg && Notification.permission === "granted") subscribe();
     toast("Tablón enlazado", "Ya ves el mismo tablón que en el otro dispositivo.");
   };
+  // ---------- Resumen de cada mañana ----------
+  function savePrefs(extra = {}) {
+    if (!API) return Promise.resolve();
+    return api("/api/prefs", { method: "PUT", body: JSON.stringify({ tz: TZ, name: userName(), ...extra }) }).then(() => true, () => false);
+  }
+  $("sumOn").onchange = () => {
+    const on = $("sumOn").value === "1"; $("sumTime").disabled = !on;
+    savePrefs({ summary: on }).then((ok) => ok ? toast(on ? "Resumen activado" : "Resumen quitado", on ? "Te llegará cada mañana a las " + $("sumTime").value + "." : "Ya no te llegará el resumen.") : toast("No se pudo guardar", "Revisa la conexión."));
+  };
+  $("sumTime").onchange = () => {
+    const v = $("sumTime").value; if (!/^\d\d:\d\d$/.test(v)) return;
+    savePrefs({ summaryTime: v }).then((ok) => ok ? toast("Hora cambiada", "El resumen te llegará a las " + v + ".") : toast("No se pudo guardar", "Revisa la conexión."));
+  };
+
   // ---------- Calendario del iPhone ----------
   async function calUrl(renew) {
     const r = await api("/api/calendar", { method: renew ? "POST" : "GET", ...(renew ? { body: "{}" } : {}) });
@@ -1175,6 +1201,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     const n = cleanName(t);
     if (!n) { await typeLine("NO TE HE ENTENDIDO. ¿CÓMO QUIERES QUE TE LLAME?", "", 12); return; }
     lsSet("mi-tablon-nombre", n);
+    savePrefs();
     crt.awaitingName = false;
     await typeLine("ENCANTADO, " + n.toUpperCase() + ".", "", 14);
     await typeLine("DIME QUÉ TIENES QUE HACER Y LO", "", 14);
@@ -1399,6 +1426,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
   setInterval(render, 60000);
   initStore();
   initNotifications();
+  savePrefs();
   if (location.hash === "#calendario") setScreen("cal");
   if (location.hash === "#asistente") setScreen("voice");
 })();

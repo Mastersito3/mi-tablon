@@ -10,6 +10,7 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS items_due ON items (remind_at)`,
   `CREATE TABLE IF NOT EXISTS subs (endpoint TEXT PRIMARY KEY, user TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at INTEGER)`,
   `CREATE TABLE IF NOT EXISTS config (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS prefs (user TEXT PRIMARY KEY, data TEXT NOT NULL, last_summary TEXT)`,
   `CREATE TABLE IF NOT EXISTS cal_keys (key TEXT PRIMARY KEY, user TEXT NOT NULL UNIQUE, created_at INTEGER)`,
 ];
 let schemaReady = null;
@@ -181,6 +182,61 @@ async function sendDue(env) {
   }
 }
 
+// ---------- Resumen de cada mañana ----------
+const DEFAULT_PREFS = { summary: true, summaryTime: "08:30", tz: "Europe/Madrid", name: "" };
+function validTz(tz) { try { new Intl.DateTimeFormat("en", { timeZone: tz }); return true; } catch { return false; } }
+async function getPrefs(env, user) {
+  const row = await env.DB.prepare("SELECT data FROM prefs WHERE user = ?").bind(user).first();
+  return { ...DEFAULT_PREFS, ...(row ? JSON.parse(row.data) : {}) };
+}
+// Lo que toca hoy (en la zona del usuario), contando las repeticiones.
+function todayItems(items, tz) {
+  const z = zoned(Date.now(), tz);
+  const start = fromZoned(z.y, z.mo, z.d, 0, 0, tz), end = fromZoned(z.y, z.mo, z.d + 1, 0, 0, tz);
+  const out = [];
+  for (const it of items) {
+    const when = it.at ?? it.remindAt;
+    if (!when || it.done || it.kind === "nota") continue;
+    let t = null;
+    if (when >= start && when < end) t = when;
+    else if (it.repeat && when < start) {
+      const w = zoned(when, tz);
+      const dow = (y, mo, d) => new Date(Date.UTC(y, mo, d)).getUTCDay();
+      const hit = it.repeat === "daily" || (it.repeat === "weekly" && dow(w.y, w.mo, w.d) === dow(z.y, z.mo, z.d)) || (it.repeat === "monthly" && w.d === z.d);
+      if (hit) t = fromZoned(z.y, z.mo, z.d, w.h, w.mi, tz);
+    }
+    if (t != null) out.push({ t, it });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+function summaryMessage(list, prefs) {
+  const fmt = new Intl.DateTimeFormat("es-ES", { timeZone: prefs.tz, hour: "2-digit", minute: "2-digit" });
+  const hello = "☀️ Buenos días" + (prefs.name ? ", " + prefs.name : "");
+  if (!list.length) return { title: hello, body: "Hoy no tienes nada apuntado. ¡Día libre!", tag: "resumen", url: "./" };
+  const lines = list.slice(0, 6).map(({ t, it }) => fmt.format(new Date(t)) + " " + (it.kind === "cita" ? "📅 " : "📌 ") + it.title);
+  if (list.length > 6) lines.push("y " + (list.length - 6) + " más");
+  const n = list.length === 1 ? "Hoy tienes 1 cosa:" : `Hoy tienes ${list.length} cosas:`;
+  return { title: hello, body: n + "\n" + lines.join("\n"), tag: "resumen", url: "./" };
+}
+async function sendSummaries(env) {
+  const { results: subsUsers } = await env.DB.prepare("SELECT DISTINCT user FROM subs").all();
+  for (const { user } of subsUsers) {
+    const row = await env.DB.prepare("SELECT data, last_summary FROM prefs WHERE user = ?").bind(user).first();
+    const prefs = { ...DEFAULT_PREFS, ...(row ? JSON.parse(row.data) : {}) };
+    if (!prefs.summary) continue;
+    const z = zoned(Date.now(), prefs.tz);
+    const today = `${z.y}-${z.mo + 1}-${z.d}`;
+    if (row?.last_summary === today) continue;
+    const [h, m] = prefs.summaryTime.split(":").map(Number);
+    const mins = z.h * 60 + z.mi - (h * 60 + m);
+    if (mins < 0 || mins > 30) continue; // si el servidor se lo salta más de media hora, ese día no se manda
+    const { results } = await env.DB.prepare("SELECT data FROM items WHERE user = ?").bind(user).all();
+    await env.DB.prepare("INSERT INTO prefs (user, data, last_summary) VALUES (?, ?, ?) ON CONFLICT (user) DO UPDATE SET last_summary = excluded.last_summary")
+      .bind(user, JSON.stringify(prefs), today).run();
+    await pushToUser(env, user, summaryMessage(todayItems(results.map((r) => JSON.parse(r.data)), prefs.tz), prefs));
+  }
+}
+
 // ---------- Calendario (suscripción .ics para el Calendario del iPhone) ----------
 function icsText(s) { return String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n"); }
 function icsDate(t) { return new Date(t).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, ""); }
@@ -303,6 +359,17 @@ async function handle(req, env) {
       .bind(endpoint, user, p256dh, auth, Date.now()).run();
     return json({ ok: true });
   }
+  if (path === "/api/prefs" && req.method === "GET") return json(await getPrefs(env, user));
+  if (path === "/api/prefs" && req.method === "PUT") {
+    const b = await req.json().catch(() => ({}));
+    const p = await getPrefs(env, user);
+    if (typeof b.summary === "boolean") p.summary = b.summary;
+    if (typeof b.summaryTime === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(b.summaryTime)) p.summaryTime = b.summaryTime;
+    if (typeof b.tz === "string" && validTz(b.tz)) p.tz = b.tz;
+    if (typeof b.name === "string") p.name = b.name.slice(0, 40);
+    await env.DB.prepare("INSERT INTO prefs (user, data) VALUES (?, ?) ON CONFLICT (user) DO UPDATE SET data = excluded.data").bind(user, JSON.stringify(p)).run();
+    return json(p);
+  }
   if (path === "/api/calendar" && (req.method === "GET" || req.method === "POST")) {
     const key = await calendarKey(env, user, req.method === "POST");
     return json({ url: url.origin + "/cal/" + key + ".ics" });
@@ -328,6 +395,6 @@ export default {
     }
   },
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(sendDue(env));
+    ctx.waitUntil(sendDue(env).then(() => sendSummaries(env)));
   },
 };
