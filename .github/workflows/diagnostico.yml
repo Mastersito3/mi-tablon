@@ -24,6 +24,8 @@ jobs:
         run: |
           set -uo pipefail
           npm install -g wrangler@3.114.0 >/dev/null
+          DB_ID="$(wrangler d1 list --json | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{const d=JSON.parse(s).find(x=>x.name==="mi-tablon");process.stdout.write(d?(d.uuid||d.id||""):"")})')"
+          sed -i "s/PON_AQUI_EL_ID_DE_LA_BASE_DE_DATOS/${DB_ID}/" wrangler.toml
           q() { echo "== $1"; wrangler d1 execute mi-tablon --remote --json --command "$1" 2>&1 | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{try{const j=JSON.parse(s.slice(s.indexOf("[")));console.log(JSON.stringify(j[0].results,null,1))}catch(e){console.log(s.slice(-800))}})'; }
           q "SELECT COUNT(*) AS moviles, COUNT(DISTINCT user) AS tablones, GROUP_CONCAT(DISTINCT substr(endpoint, 9, instr(substr(endpoint, 9), '/') - 1)) AS servicios FROM subs"
           q "SELECT COUNT(*) AS postits, SUM(remind_at IS NOT NULL) AS con_aviso, SUM(remind_at IS NOT NULL AND remind_at > unixepoch()*1000) AS avisos_futuros, SUM(notified_at IS NOT NULL) AS avisados, datetime(MAX(notified_at)/1000, 'unixepoch') AS ultimo_avisado, datetime(MIN(CASE WHEN remind_at > unixepoch()*1000 THEN remind_at END)/1000, 'unixepoch') AS proximo FROM items"
