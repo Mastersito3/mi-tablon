@@ -1,5 +1,10 @@
 # Mi Tablón
 
+**App:** https://mastersito3.github.io/mi-tablon/  
+**Servidor de avisos:** https://mi-tablon-avisos.davidx470.workers.dev
+
+Se publica sola con cada cambio en `main` (ver `.github/workflows/desplegar.yml`). Necesita los secretos `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID` en el repositorio.
+
 App para el iPhone con tus tareas, citas y notas en un tablón de corcho. Te manda los avisos al móvil aunque tengas la app cerrada.
 
 ## Qué hay aquí
