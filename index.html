@@ -302,6 +302,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
 .key.dark { background: linear-gradient(#a39a85, #8c836e); box-shadow: 0 2px 0 #6e6656; color: #f0ead8; }
 .talk-key { flex: 6; height: 40px; border: 0; border-radius: 6px; background: linear-gradient(#e8604a, #b0412e); box-shadow: 0 4px 0 #7c2a1d, 0 6px 8px rgb(0 0 0 / .3); color: #fff4e6; font: 22px/1 var(--font-crt); letter-spacing: .12em; text-shadow: 0 1px 0 rgb(0 0 0 / .3); }
 .talk-key:active, .talk-key.on { transform: translateY(3px); box-shadow: 0 1px 0 #7c2a1d; }
+.talk-key.on { background: linear-gradient(#c0392b, #8e2418); box-shadow: 0 1px 0 #7c2a1d, 0 0 14px rgb(255 90 60 / .75); }
 .stuck { position: absolute; z-index: 5; top: -14px; right: -10px; width: 172px; transform: rotate(6deg); }
 .stuck .note { min-height: 140px; }
 .stuck .note:hover { transform: none; }
@@ -1065,6 +1066,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     $("board").hidden = s !== "board"; document.querySelector(".head").hidden = s !== "board";
     document.body.dataset.screen = s;
     $("calScreen").hidden = s !== "cal"; $("voiceScreen").hidden = s !== "voice";
+    if (s !== "voice" && typeof stopListening === "function") stopListening(true);
     if (s === "voice") bootCrt();
     $("fab").hidden = s !== "cal";
     if (s === "cal") renderCalendar();
@@ -1156,22 +1158,65 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     crtLine(why || "PULSA EL MICRÓFONO DEL TECLADO DEL IPHONE Y DICTA.", "dim");
     $("crtInput").focus();
   }
+  // La tecla HABLAR enciende y apaga el micrófono: una pulsación lo enciende, otra lo apaga.
+  // Además se apaga solo tras unos segundos de silencio, al salir de la pestaña o al cerrar la app.
+  let micGen = 0, micTimers = [];
+  const clearMicTimers = () => { micTimers.forEach(clearTimeout); micTimers = []; };
+  function micUI(on) {
+    $("micBtn").classList.toggle("on", on);
+    $("micBtn").textContent = on ? "PARAR" : "HABLAR";
+    $("micBtn").setAttribute("aria-pressed", String(on));
+    $("led").classList.toggle("busy", on);
+  }
+  function stopListening(discard) {
+    if (!rec) return;
+    const r = rec, gen = micGen;
+    r._discard = !!discard;
+    micUI(false);
+    clearMicTimers();
+    try { discard ? r.abort() : r.stop(); } catch {}
+    // Si el sistema no confirma que ha parado, lo cortamos del todo.
+    micTimers.push(setTimeout(() => { if (rec === r && micGen === gen) { try { r.abort(); } catch {} r._finish && r._finish(); } }, 1500));
+  }
   $("micBtn").onclick = () => {
+    if (rec) { stopListening(false); return; }
     if (crt.busy) return;
-    if (rec) { try { rec.stop(); } catch {} return; }
     bootCrt();
     if (!SR) return dictateFallback();
-    let finalText = "", failed = false;
-    const line = crtLine("ESCUCHANDO... (PULSA OTRA VEZ PARA TERMINAR)", "dim");
+    let finalText = "", failed = false, done = false;
+    const gen = ++micGen;
+    const line = crtLine("ESCUCHANDO... PULSA PARAR CUANDO ACABES", "dim");
+    let r;
     try {
-      rec = new SR(); rec.lang = "es-ES"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
-    } catch { rec = null; line.remove(); return dictateFallback(); }
-    $("micBtn").classList.add("on"); $("led").classList.add("busy");
-    rec.onresult = (e) => { let t = ""; for (const r of e.results) t += r[0].transcript; finalText = t; line.textContent = "OIGO: " + t.toUpperCase(); };
-    rec.onerror = (e) => { failed = true; line.remove(); if (e.error === "no-speech") crtLine("NO TE HE OÍDO. PRUEBA OTRA VEZ.", "dim"); else dictateFallback(e.error === "not-allowed" || e.error === "service-not-allowed" ? "NO TENGO PERMISO PARA ESCUCHAR. PULSA EL MICRÓFONO DEL TECLADO Y DICTA." : null); };
-    rec.onend = () => { rec = null; $("micBtn").classList.remove("on"); $("led").classList.remove("busy"); if (failed) return; line.remove(); if (finalText.trim()) runAssistant(finalText.trim()); else crtLine("NO TE HE OÍDO. PRUEBA OTRA VEZ.", "dim"); };
-    try { rec.start(); } catch { rec = null; $("micBtn").classList.remove("on"); $("led").classList.remove("busy"); line.remove(); dictateFallback(); }
+      r = new SR(); r.lang = "es-ES"; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+    } catch { line.remove(); return dictateFallback(); }
+    rec = r;
+    micUI(true);
+    const idle = () => { clearMicTimers(); micTimers.push(setTimeout(() => stopListening(false), finalText ? 2500 : 8000)); };
+    idle();
+    micTimers.push(setTimeout(() => stopListening(false), 30000));
+    r._finish = () => {
+      if (done) return; done = true;
+      if (rec === r) rec = null;
+      if (gen === micGen) { micUI(false); clearMicTimers(); }
+      if (failed) return;
+      line.remove();
+      if (r._discard) { crtLine("MICRÓFONO APAGADO.", "dim"); return; }
+      if (finalText.trim()) runAssistant(finalText.trim());
+      else crtLine("NO TE HE OÍDO. PRUEBA OTRA VEZ.", "dim");
+    };
+    r.onresult = (e) => { if (rec !== r) return; let t = ""; for (const x of e.results) t += x[0].transcript; finalText = t; line.textContent = "OIGO: " + t.toUpperCase(); idle(); };
+    r.onerror = (e) => {
+      if (e.error === "aborted") return;
+      failed = true; line.remove();
+      if (e.error === "no-speech") crtLine("NO TE HE OÍDO. PRUEBA OTRA VEZ.", "dim");
+      else dictateFallback(e.error === "not-allowed" || e.error === "service-not-allowed" ? "NO TENGO PERMISO PARA ESCUCHAR. PULSA EL MICRÓFONO DEL TECLADO Y DICTA." : null);
+    };
+    r.onend = () => r._finish();
+    try { r.start(); } catch { rec = null; micUI(false); clearMicTimers(); line.remove(); dictateFallback(); }
   };
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible") stopListening(true); });
+  window.addEventListener("pagehide", () => stopListening(true));
   $("pinIt").onclick = () => {
     const d = crt.draft; if (!d) return;
     const { id, ...rest } = d;
