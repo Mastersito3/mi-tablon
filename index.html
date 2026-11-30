@@ -1131,12 +1131,40 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     crtLine("TABLÓN-DOS v1.0   (C) 1986", "dim");
     crtLine("MEMORIA: 640K OK   NOTAS: " + [...state.items.values()].filter((i) => !i.done).length, "dim");
     crtLine("");
-    crtLine("HOLA, DAVID. DIME QUÉ TIENES QUE");
+    crtLine("HOLA" + (userName() ? ", " + userName().toUpperCase() : "") + ". DIME QUÉ TIENES QUE");
     crtLine("HACER Y LO CLAVO EN EL TABLÓN.");
     crtLine("");
   }
+  // Nombre con el que te saluda el ordenador (se guarda en este dispositivo).
+  function userName() { return lsGet("mi-tablon-nombre", ""); }
+  function cleanName(t) {
+    let n = t.trim().replace(/[.,;:!¡?¿"«»]/g, " ").replace(/\s+/g, " ").trim();
+    n = n.replace(/^(pues\s+|vale\s+|hola\s+)*(me llamo|ll[aá]mame|mi nombre es|soy|puedes llamarme|dime)\s+/i, "");
+    n = n.split(" ").slice(0, 3).join(" ").slice(0, 24);
+    return n ? n.charAt(0).toUpperCase() + n.slice(1) : "";
+  }
+  async function setName(t) {
+    const n = cleanName(t);
+    if (!n) { await typeLine("NO TE HE ENTENDIDO. ¿CÓMO QUIERES QUE TE LLAME?", "", 12); return; }
+    lsSet("mi-tablon-nombre", n);
+    crt.awaitingName = false;
+    await typeLine("ENCANTADO, " + n.toUpperCase() + ".", "", 14);
+    await typeLine("DIME QUÉ TIENES QUE HACER Y LO", "", 14);
+    await typeLine("CLAVO EN EL TABLÓN.", "", 14);
+    crtLine("", "");
+    crtLine("(PARA CAMBIAR TU NOMBRE DI «LLÁMAME ...»)", "dim");
+    crtLine("");
+  }
   async function runAssistant(heard, instant) {
-    if (!pc.on || crt.busy) return; crt.busy = true; $("led").classList.add("busy");
+    if (!pc.on || crt.busy) return;
+    const renamed = /^\s*(ll[aá]mame|cambia mi nombre a|mi nombre es|me llamo)\s+/i.test(heard);
+    if (crt.awaitingName || renamed) {
+      crt.busy = true;
+      await typeLine("> " + heard.toUpperCase(), "you", 10, instant);
+      await setName(heard);
+      crt.busy = false;
+      return;
+    } crt.busy = true; $("led").classList.add("busy");
     bootCrt();
     if (crt.draft) clearDraft();
     await typeLine("> " + heard.toUpperCase(), "you", 10, instant);
@@ -1218,8 +1246,15 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     await typeLine("TABLÓN-DOS v1.0   (C) 1986", "dim", 12);
     await typeLine("MEMORIA: 640K OK   NOTAS: " + [...state.items.values()].filter((i) => !i.done).length, "dim", 12);
     crtLine("");
-    await typeLine("HOLA, DAVID. DIME QUÉ TIENES QUE", "", 14);
-    await typeLine("HACER Y LO CLAVO EN EL TABLÓN.", "", 14);
+    const name = userName();
+    if (name) {
+      await typeLine("HOLA, " + name.toUpperCase() + ". DIME QUÉ TIENES QUE", "", 14);
+      await typeLine("HACER Y LO CLAVO EN EL TABLÓN.", "", 14);
+    } else {
+      await typeLine("HOLA. ANTES DE EMPEZAR...", "", 14);
+      await typeLine("¿CÓMO QUIERES QUE TE LLAME?", "", 14);
+      crt.awaitingName = true;
+    }
     crtLine("");
     pc.anim = false;
   }
