@@ -182,7 +182,8 @@ async function sendDue(env) {
       if (when > R) col = when; // espera a que pase la hora y entonces pasa a la siguiente vez (sin avisar)
       else {
         const nextAt = nextRepeat(when, it.repeat, it.tz);
-        next = { ...it, at: nextAt, remindAt: firstAlert(it, nextAt), notifiedAt: null, updatedAt: now }; col = next.remindAt;
+        next = { ...it, at: nextAt, remindAt: firstAlert(it, nextAt), notifiedAt: null, updatedAt: now };
+        if (Array.isArray(it.checklist)) next.checklist = it.checklist.map((c) => ({ ...c, done: false })); col = next.remindAt;
       }
     }
     await env.DB.prepare("UPDATE items SET data = ?, remind_at = ?, notified_at = ?, updated_at = ? WHERE user = ? AND id = ?")
@@ -302,7 +303,8 @@ function buildIcs(items) {
     }
     lines.push("SUMMARY:" + icsText(prefix + it.title));
     if (it.place) lines.push("LOCATION:" + icsText(it.place));
-    if (it.notes) lines.push("DESCRIPTION:" + icsText(it.notes));
+    const desc = [it.notes || "", ...(Array.isArray(it.checklist) ? it.checklist.map((c) => (c.done ? "☑ " : "☐ ") + c.text) : [])].filter(Boolean).join("\n");
+    if (desc) lines.push("DESCRIPTION:" + icsText(desc));
     if (rr) lines.push("RRULE:FREQ=" + rr);
     lines.push("END:VEVENT");
   }

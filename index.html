@@ -156,6 +156,24 @@ nav.tabs .n { font-family: var(--font-ui); font-size: 11px; font-weight: 700; ma
 .note.done .done-btn { background: var(--ok); border-color: var(--ok); }
 .note.done .done-btn svg { opacity: 1; }
 .note.done .done-btn svg path { stroke: #fff; }
+/* Lista con casillas dentro del post-it */
+.note .checks { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.note .checks li { display: flex; align-items: flex-start; gap: 7px; font: 400 17px/1.2 var(--font-hand); color: var(--ink); overflow-wrap: anywhere; min-width: 0; }
+.note .checks .chk { position: relative; z-index: 2; flex: none; width: 20px; height: 20px; margin-top: 1px; border: 2px solid var(--ink); border-radius: 4px; background: rgb(255 255 255 / .5); padding: 0; display: grid; place-items: center; }
+.note .checks .chk svg { width: 12px; height: 12px; opacity: 0; }
+.note .checks li.on .chk { background: var(--ink); }
+.note .checks li.on .chk svg { opacity: 1; }
+.note .checks li.on .chk svg path { stroke: #fff; }
+.note .checks li.on span { text-decoration: line-through; color: var(--ink-soft); }
+.note .checks li.more { font: 600 12px/1.2 var(--font-ui); color: var(--ink-soft); padding-left: 27px; }
+.elist { display: flex; flex-direction: column; gap: 6px; }
+.elist .row { display: flex; align-items: center; gap: 8px; }
+.elist .row input[type=checkbox] { width: 22px; height: 22px; flex: none; accent-color: var(--ink); }
+.elist .row input[type=text] { flex: 1; }
+.elist .row button { flex: none; border: 0; background: transparent; font-size: 20px; line-height: 1; padding: 4px 6px; color: var(--ink-soft); }
+.elist-add { display: flex; gap: 8px; align-items: center; }
+.elist-add input { flex: 1; }
+.lbl { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); }
 
 /* El bloc para crear un post-it nuevo */
 .pad {
@@ -509,6 +527,14 @@ body:not([data-screen="board"]) .slip { display: none !important; }
       <label>Notas
         <textarea id="eNotes" maxlength="3000" placeholder="Llevar la tarjeta sanitaria, en ayunas…"></textarea>
       </label>
+      <div class="fields" id="eListWrap">
+        <span class="lbl">Lista con casillas</span>
+        <div class="elist" id="eList"></div>
+        <div class="elist-add">
+          <input type="text" id="eListNew" maxlength="200" placeholder="Leche, pan, huevos…" enterkeyhint="done" aria-label="Añadir a la lista">
+          <button type="button" class="btn small" id="eListAdd">Añadir</button>
+        </div>
+      </div>
       <div class="colors" id="eColors" role="group" aria-label="Color del post-it">
         <button type="button" data-c="yellow" style="--sw: var(--note-yellow)" aria-label="Amarillo"></button>
         <button type="button" data-c="pink" style="--sw: var(--note-pink)" aria-label="Rosa"></button>
@@ -646,7 +672,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
   }
   function advance(it) {
     const nextAt = nextRepeat(whenOf(it), it.repeat);
-    return { ...it, at: nextAt, remindAt: remindFor(nextAt, it.alertBefore, it.alert2), notifiedAt: null };
+    return { ...it, at: nextAt, remindAt: remindFor(nextAt, it.alertBefore, it.alert2), notifiedAt: null, ...(it.checklist ? { checklist: it.checklist.map((c) => ({ ...c, done: false })) } : {}) };
   }
   function hash(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); }
 
@@ -1043,10 +1069,27 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     n.append(pin, open, when, title);
     if (it.place) { const p = document.createElement("div"); p.className = "place"; p.textContent = "en " + it.place; n.append(p); }
     if (it.notes) { const p = document.createElement("div"); p.className = "txt"; p.textContent = it.notes; n.append(p); }
+    const list = Array.isArray(it.checklist) ? it.checklist : [];
+    if (list.length) {
+      const ul = document.createElement("ul"); ul.className = "checks";
+      // Primero lo que falta; lo tachado, al final.
+      const shown = [...list.filter((c) => !c.done), ...list.filter((c) => c.done)];
+      for (const c of shown.slice(0, 7)) {
+        const li = document.createElement("li"); if (c.done) li.className = "on";
+        const b = document.createElement("button"); b.type = "button"; b.className = "chk"; b.innerHTML = tickSvg;
+        b.setAttribute("aria-label", (c.done ? "Desmarcar " : "Marcar ") + c.text);
+        b.onclick = () => toggleCheck(it.id, c.id);
+        const t = document.createElement("span"); t.textContent = c.text;
+        li.append(b, t); ul.append(li);
+      }
+      if (shown.length > 7) { const li = document.createElement("li"); li.className = "more"; li.textContent = "y " + (shown.length - 7) + " más"; ul.append(li); }
+      n.append(ul);
+    }
 
     const foot = document.createElement("div"); foot.className = "foot";
     const al = document.createElement("span"); al.className = "alarm";
     if (late) al.textContent = (it.kind === "cita" ? "Fue hace " : "Atrasado ") + relAgo(now - w);
+    else if (list.length && (it.kind === "nota" || !w)) al.textContent = list.filter((c) => c.done).length + " de " + list.length + " hechas";
     else if (it.kind !== "nota" && w) al.textContent = alertsLabel(it.alertBefore, it.alert2) + (it.repeat ? " · " + repeatLabel[it.repeat] : "");
     const done = document.createElement("button"); done.type = "button"; done.className = "done-btn"; done.innerHTML = tickSvg;
     done.setAttribute("aria-label", it.done ? "Volver a poner pendiente" : "Marcar como hecho");
@@ -1055,6 +1098,12 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     return n;
   }
 
+  function toggleCheck(itemId, checkId) {
+    const cur = state.items.get(itemId); if (!cur) return;
+    const checklist = (cur.checklist || []).map((c) => c.id === checkId ? { ...c, done: !c.done } : c);
+    store.save({ ...cur, checklist });
+    if (checklist.length > 1 && checklist.every((c) => c.done)) toast("¡Lista completa!", cur.title);
+  }
   function toggleDone(it) {
     const cur = state.items.get(it.id) || it;
     if (!cur.done && cur.repeat && whenOf(cur)) {
@@ -1115,6 +1164,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     $("eTitle").value = src?.title || "";
     $("ePlace").value = src?.place || "";
     $("eNotes").value = src?.notes || "";
+    listDraft = (src?.checklist || []).map((c) => ({ ...c })); renderList(); $("eListNew").value = "";
     $("eDate").value = w ? toDateInput(w) : "";
     $("eTime").value = w ? toTimeInput(w) : "";
     const ab = src ? (src.alertBefore === undefined ? (src.remindAt != null ? 0 : null) : src.alertBefore) : 0;
@@ -1126,6 +1176,31 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     $("editor").showModal();
     setTimeout(() => $("eTitle").focus(), 30);
   }
+  // Lista con casillas en el editor
+  let listDraft = [];
+  const newCheckId = () => Math.random().toString(36).slice(2, 10);
+  function renderList() {
+    const box = $("eList"); box.textContent = "";
+    for (const c of listDraft) {
+      const row = document.createElement("div"); row.className = "row";
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!c.done; cb.setAttribute("aria-label", "Hecho");
+      cb.onchange = () => { c.done = cb.checked; };
+      const tx = document.createElement("input"); tx.type = "text"; tx.value = c.text; tx.maxLength = 200;
+      tx.oninput = () => { c.text = tx.value; };
+      const rm = document.createElement("button"); rm.type = "button"; rm.textContent = "✕"; rm.setAttribute("aria-label", "Quitar " + c.text);
+      rm.onclick = () => { listDraft = listDraft.filter((x) => x !== c); renderList(); };
+      row.append(cb, tx, rm); box.append(row);
+    }
+  }
+  function addToList() {
+    // «leche, pan y huevos» se convierte en tres casillas.
+    const parts = $("eListNew").value.split(/\s*,\s*|\s+y\s+|\n/).map((x) => x.trim()).filter(Boolean);
+    for (const t of parts) listDraft.push({ id: newCheckId(), text: (t.charAt(0).toUpperCase() + t.slice(1)).slice(0, 200), done: false });
+    $("eListNew").value = ""; renderList(); $("eListNew").focus();
+  }
+  $("eListAdd").onclick = addToList;
+  $("eListNew").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addToList(); } });
+
   $("fab").onclick = () => openEditor(null);
   $("eCancel").onclick = () => $("editor").close();
   $("editForm").addEventListener("submit", (e) => {
@@ -1133,10 +1208,12 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     const title = $("eTitle").value.trim(); if (!title || !state.store) return;
     const w = kind === "nota" ? null : fromInputs($("eDate").value, $("eTime").value || "09:00");
     const alertBefore = w == null || $("eAlert").value === "none" ? null : Number($("eAlert").value);
+    if ($("eListNew").value.trim()) addToList();
+    const checklist = listDraft.map((c) => ({ ...c, text: c.text.trim() })).filter((c) => c.text);
     const alert2 = w == null || alertBefore == null || $("eAlert2").value === "none" ? null : Number($("eAlert2").value);
     const remindAt = remindFor(w, alertBefore, alert2);
     const base = editing || { id: store.newId(), createdAt: Date.now(), done: false, notifiedAt: null };
-    const item = { ...base, kind, title, place: kind === "cita" ? $("ePlace").value.trim() : "", notes: $("eNotes").value.trim(), at: w, alertBefore, alert2, remindAt, repeat: w ? $("eRepeat").value : "", color, notifiedAt: editing && editing.remindAt === remindAt ? editing.notifiedAt : null };
+    const item = { ...base, kind, title, place: kind === "cita" ? $("ePlace").value.trim() : "", notes: $("eNotes").value.trim(), at: w, alertBefore, alert2, remindAt, repeat: w ? $("eRepeat").value : "", checklist, color, notifiedAt: editing && editing.remindAt === remindAt ? editing.notifiedAt : null };
     store.save(item);
     $("editor").close();
     if (!editing && remindAt && remindAt > Date.now()) toast("Clavado", "Te aviso " + relWhen(remindAt) + ".");
@@ -1262,6 +1339,7 @@ body:not([data-screen="board"]) .slip { display: none !important; }
     if (r.at) rows.push("AVISO ...... " + up(alertsLabel(r.alertBefore, r.alert2).replace(/^Avisos?:? /, "")));
     if (r.repeat) rows.push("REPITE ..... " + up(repeatLabel[r.repeat]));
     if (r.notes) rows.push("NOTAS ...... " + up(r.notes));
+    if (r.checklist && r.checklist.length) rows.push("LISTA ...... " + up(r.checklist.map((c) => c.text).join(", ")));
     rows.push("", "¿LO CLAVO EN EL TABLÓN? [S/N]");
     for (const row of rows) await typeLine(row, "", 6, instant);
     const stuck = $("stuck"); stuck.textContent = "";

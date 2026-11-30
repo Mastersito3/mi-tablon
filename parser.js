@@ -189,7 +189,21 @@
     t = t.charAt(0).toUpperCase() + t.slice(1);
     if (t.length > 120) { notes = notes || original; t = t.slice(0, 117) + "…"; }
 
-    return { kind, title: t, place, at, alertBefore, alert2, repeat, notes };
+    // ---- Lista con casillas: «lista de la compra: leche, pan y huevos»
+    let checklist = [];
+    const LIST_START = /^(lista|la lista|compra|comprar|la compra|hacer la compra|llevar|maleta|cosas)\b/i;
+    let listTitle = t, listText = "";
+    const colonT = t.indexOf(":");
+    if (colonT > -1) { listTitle = t.slice(0, colonT).trim(); listText = t.slice(colonT + 1).trim(); }
+    else if (notes) listText = notes;
+    if (listText && LIST_START.test(listTitle) && /,|\sy\s/.test(listText)) {
+      checklist = listText.split(/\s*,\s*|\s+y\s+/).map((x) => x.replace(/[.;]+$/, "").trim()).filter(Boolean)
+        .map((x, i) => ({ id: "c" + i + Math.random().toString(36).slice(2, 7), text: x.charAt(0).toUpperCase() + x.slice(1), done: false }));
+      t = listTitle.charAt(0).toUpperCase() + listTitle.slice(1);
+      if (listText === notes) notes = "";
+    }
+
+    return { kind, title: t, place, at, alertBefore, alert2, repeat, notes, checklist };
   }
 
   const api = { parse };
