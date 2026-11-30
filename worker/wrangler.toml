@@ -8,7 +8,7 @@ crons = ["* * * * *"]
 
 [vars]
 # Webs que pueden usar este servidor (la de GitHub Pages). "*" = cualquiera.
-ALLOWED_ORIGINS = "*"
+ALLOWED_ORIGINS = "https://mastersito3.github.io"
 # Contacto que se manda a Apple junto con cada aviso (obligatorio: una web https:// o un mailto:).
 CONTACT = "https://github.com/Mastersito3/mi-tablon"
 

@@ -1,0 +1,79 @@
+# Publica Mi Tablón cada vez que hay cambios en main:
+# 1) despliega el servidor de avisos en Cloudflare (si están los secretos),
+# 2) publica la app en GitHub Pages apuntando a ese servidor.
+name: Desplegar
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: desplegar
+  cancel-in-progress: false
+
+jobs:
+  desplegar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Servidor de avisos (Cloudflare)
+        id: worker
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
+        working-directory: worker
+        run: |
+          set -euo pipefail
+          npm install -g wrangler@3.114.0 >/dev/null
+          find_db() { wrangler d1 list --json | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{const l=JSON.parse(s);const d=l.find(x=>x.name==="mi-tablon");process.stdout.write(d?(d.uuid||d.id||""):"")})'; }
+          DB_ID="$(find_db)"
+          if [ -z "$DB_ID" ]; then
+            echo "Creando la base de datos mi-tablon…"
+            wrangler d1 create mi-tablon
+            DB_ID="$(find_db)"
+          fi
+          sed -i "s/PON_AQUI_EL_ID_DE_LA_BASE_DE_DATOS/${DB_ID}/" wrangler.toml
+          wrangler deploy 2>&1 | tee deploy.log
+          URL="$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)"
+          if [ -z "$URL" ]; then echo "::error::No encuentro la dirección del servidor. ¿Has elegido tu subdominio workers.dev en Cloudflare?"; exit 1; fi
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "Servidor de avisos: $URL" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Preparar la app
+        env:
+          API: ${{ steps.worker.outputs.url }}
+        run: |
+          set -euo pipefail
+          mkdir -p _site
+          cp -r index.html parser.js sw.js manifest.webmanifest icons .nojekyll _site/
+          if [ -n "${API}" ]; then
+            printf 'window.TABLON_CONFIG = {\n  api: "%s",\n};\n' "${API}" > _site/config.js
+          else
+            cp config.js _site/config.js
+            echo "::warning::Sin secretos de Cloudflare: la app se publica sin servidor de avisos."
+          fi
+          sed -i "s/mi-tablon-v1/mi-tablon-${GITHUB_SHA::8}/" _site/sw.js
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: pages
+        uses: actions/deploy-pages@v4
