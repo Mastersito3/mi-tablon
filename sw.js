@@ -1,6 +1,6 @@
 // Mi Tablón · service worker: recibe los avisos y deja la app lista sin conexión.
 const CACHE = "mi-tablon-v1";
-const SHELL = ["./", "index.html", "parser.js", "config.js", "manifest.webmanifest", "icons/icon-192.png", "icons/apple-touch-icon.png"];
+const SHELL = ["./", "index.html", "parser.js", "config.js", "manifest.webmanifest", "icons/icon-192-v2.png", "icons/apple-touch-icon-v2.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -28,8 +28,8 @@ self.addEventListener("push", (e) => {
     self.registration.showNotification(title, {
       body: d.body || "",
       tag: d.tag || undefined,
-      icon: "icons/icon-192.png",
-      badge: "icons/icon-192.png",
+      icon: "icons/icon-192-v2.png",
+      badge: "icons/icon-192-v2.png",
       data: { url: d.url || "./" },
     }),
     self.navigator && self.navigator.setAppBadge ? self.navigator.setAppBadge().catch(() => {}) : null,

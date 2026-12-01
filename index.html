@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Mi Tablón">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192.png" type="image/png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192-v2.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-v2.png">
 <script src="config.js"></script>
 <script src="parser.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -935,7 +935,7 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
         shownHere.add(key);
         toast(it.kind === "cita" ? "Tienes una cita" : "Recordatorio", reminderText(it), it.id);
         chime();
-        if (!API && swReg && Notification.permission === "granted") { try { swReg.showNotification(it.title, { body: reminderText(it), tag: it.id, icon: "icons/icon-192.png" }); } catch {} }
+        if (!API && swReg && Notification.permission === "granted") { try { swReg.showNotification(it.title, { body: reminderText(it), tag: it.id, icon: "icons/icon-192-v2.png" }); } catch {} }
       }
       if (!API) {
         const w = it.at ?? null, later = alertTimes(w, it.alertBefore, it.alert2).filter((t) => t > it.remindAt);
