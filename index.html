@@ -206,6 +206,10 @@ dialog::backdrop { background: rgb(30 18 8 / .55); }
 .kinds { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
 .kinds button, .quick button, .colors button { border: 2px solid var(--ink); background: rgb(255 255 255 / .45); border-radius: 999px; padding: 4px 12px; font-weight: 600; font-size: 14px; }
 .kinds button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.kinds button.add { border-style: dashed; min-width: 38px; }
+.emojis { display: flex; gap: 6px; flex-wrap: wrap; }
+.emojis button { width: 40px; height: 40px; border: 2px solid transparent; border-radius: 8px; background: rgb(255 255 255 / .45); font-size: 22px; padding: 0; }
+.emojis button[aria-pressed="true"] { border-color: var(--ink); background: rgb(255 255 255 / .9); }
 .fields { display: flex; flex-direction: column; gap: 10px; }
 .fields label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); min-width: 0; }
 .fields input, .fields select, .fields textarea { font: 400 18px/1.3 var(--font-hand); color: var(--ink); background: rgb(255 255 255 / .55); border: 0; border-bottom: 2px solid rgb(42 33 24 / .35); border-radius: 4px 4px 0 0; padding: 7px 9px; width: 100%; min-width: 0; }
@@ -606,6 +610,28 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
   </form>
 </dialog>
 
+<dialog id="catDlg" aria-labelledby="cHeading">
+  <form method="dialog" class="sheet" style="--c: var(--paper)" id="catForm">
+    <span class="pin"></span>
+    <h2 id="cHeading">Nueva categoría</h2>
+    <div class="fields">
+      <label>Nombre
+        <input type="text" id="cName" maxlength="24" autocomplete="off" placeholder="Viajes, Trabajo, Cumpleaños…">
+      </label>
+      <span class="lbl">Dibujo</span>
+      <div class="emojis" id="cEmojis"></div>
+      <span class="lbl">Color del post-it</span>
+      <div class="colors" id="cColors">
+        <button type="button" data-c="yellow" style="--sw: var(--note-yellow)" aria-label="Amarillo"></button>
+        <button type="button" data-c="pink" style="--sw: var(--note-pink)" aria-label="Rosa"></button>
+        <button type="button" data-c="blue" style="--sw: var(--note-blue)" aria-label="Azul"></button>
+        <button type="button" data-c="green" style="--sw: var(--note-green)" aria-label="Verde"></button>
+        <button type="button" data-c="orange" style="--sw: var(--note-orange)" aria-label="Naranja"></button>
+      </div>
+    </div>
+    <div class="actions"><button type="button" class="btn danger" id="cDelete">Quitar categoría</button><div><button type="button" class="btn" id="cCancel">Cerrar</button> <button type="submit" class="btn ink">Guardar</button></div></div>
+  </form>
+</dialog>
 <dialog id="boardDlg" aria-labelledby="bHeading">
   <form method="dialog" class="sheet" style="--c: var(--paper)" id="boardForm">
     <span class="pin"></span>
@@ -680,6 +706,7 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
   const repeatLabel = { daily: "cada día", weekly: "cada semana", monthly: "cada mes" };
 
   const BOARD = "tablon", GENERAL = "tablon-general"; // tablones de corcho de la pared
+  const CAT = "categoria"; // categorías que crea el usuario
   const state = { items: new Map(), view: "tablones", store: null, desktop: null, interacted: false };
 
   // ---------- Fechas ----------
@@ -1107,7 +1134,32 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
   // Cada tablón es un elemento más (kind "tablon") para que se sincronice como los post-its.
   // Su posición: x y w como fracción del ancho de la pared; y y h en píxeles.
   // Cada post-it guarda pos = { b: tablón, x: fracción del hueco libre, y: píxeles }.
-  function notesAll() { return [...state.items.values()].filter((i) => i.kind !== BOARD); }
+  function notesAll() { return [...state.items.values()].filter((i) => i.kind !== BOARD && i.kind !== CAT); }
+
+  // ---------- Categorías propias (Viajes, Trabajo…) ----------
+  // Se guardan como elementos kind "categoria" para que se sincronicen. Un post-it de una categoría
+  // funciona como una tarea y guarda cat (id), catLabel y catEmoji (para que el servidor los use en los avisos).
+  function categories() { return [...state.items.values()].filter((i) => i.kind === CAT).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); }
+  const catOf = (it) => (it && it.cat ? state.items.get(it.cat) : null);
+  function kindLabel(it) {
+    const c = catOf(it);
+    if (c) return (c.emoji ? c.emoji + " " : "") + c.title;
+    if (it.cat && it.catLabel) return (it.catEmoji ? it.catEmoji + " " : "") + it.catLabel;
+    return KIND[it.kind || "tarea"];
+  }
+  const norm = (t) => String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  // Busca en la frase alguna de tus categorías («viaje a Roma» → Viajes).
+  function guessCategory(text) {
+    const words = norm(text).split(/[^a-z0-9ñ]+/).filter(Boolean);
+    for (const c of categories()) {
+      const n = norm(c.title).trim();
+      const stem = n.replace(/(es|s)$/, "");
+      if (stem.length < 3) continue;
+      if (norm(text).includes(n) || words.some((w) => w.startsWith(stem))) return c;
+    }
+    return null;
+  }
+  const withCat = (it, c) => c ? { ...it, kind: "tarea", cat: c.id, catLabel: c.title, catEmoji: c.emoji || "" } : (() => { const { cat, catLabel, catEmoji, ...rest } = it; return rest; })();
   function boardsAll() {
     const bs = [...state.items.values()].filter((i) => i.kind === BOARD);
     if (!bs.some((b) => b.id === GENERAL)) bs.push({ id: GENERAL, kind: BOARD, title: "General", x: 0, y: 0, w: 1, h: 420, createdAt: 0, virtual: true });
@@ -1370,7 +1422,7 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
     open.onclick = () => openEditor(it);
 
     const when = document.createElement("div"); when.className = "when";
-    const k = document.createElement("span"); k.className = "k"; k.textContent = KIND[it.kind || "tarea"]; when.append(k);
+    const k = document.createElement("span"); k.className = "k"; k.textContent = kindLabel(it); when.append(k);
     if (w && it.kind !== "nota") {
       const t = document.createElement("span"); t.className = "t";
       const d = dayDiff(w);
@@ -1440,10 +1492,27 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
   }
 
   // ---------- Editor ----------
-  let editing = null, kind = "tarea", color = "yellow", delArmed = false;
+  let editing = null, kind = "tarea", color = "yellow", delArmed = false, cat = null;
+  function renderKinds() {
+    const box = $("eKinds"); box.textContent = "";
+    const mk = (label, attrs) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; for (const [k, v] of Object.entries(attrs)) b.dataset[k] = v; box.append(b); return b; };
+    for (const k of ["tarea", "cita", "nota"]) mk(KIND[k], { kind: k });
+    for (const c of categories()) mk((c.emoji ? c.emoji + " " : "") + c.title, { cat: c.id });
+    const add = mk("+ Nueva", { add: "1" }); add.className = "add"; add.setAttribute("aria-label", "Crear una categoría"); add.title = "Crear una categoría";
+    markKinds();
+  }
+  function markKinds() {
+    for (const b of $("eKinds").querySelectorAll("button")) b.setAttribute("aria-pressed", String(cat ? b.dataset.cat === cat : (b.dataset.kind === kind && !b.dataset.cat)));
+  }
+  function setCat(id, keepColor) {
+    const c = state.items.get(id); if (!c) return;
+    setKind("tarea", true); cat = id; markKinds();
+    $("eTitle").placeholder = c.title === "Viajes" ? "Viaje a Roma" : "Qué tienes que hacer";
+    if (!keepColor) setColor(c.color || "yellow");
+  }
   function setKind(k, keepColor) {
-    kind = k;
-    for (const b of $("eKinds").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.kind === k));
+    kind = k; cat = null;
+    markKinds();
     $("placeWrap").hidden = k !== "cita";
     $("whenWrap").hidden = k === "nota";
     $("eTitle").placeholder = { tarea: "Llamar al dentista", cita: "Cita con el médico", nota: "Ideas para el finde" }[k];
@@ -1455,7 +1524,65 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
     for (const b of $("eColors").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.c === c));
     $("editForm").style.setProperty("--c", `var(--note-${c})`);
   }
-  $("eKinds").addEventListener("click", (e) => { const b = e.target.closest("button[data-kind]"); if (b) setKind(b.dataset.kind); });
+  $("eKinds").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.add) return openCat(null);
+    if (b.dataset.cat) { if (cat === b.dataset.cat) return openCat(state.items.get(cat)); return setCat(b.dataset.cat); }
+    if (b.dataset.kind) setKind(b.dataset.kind);
+  });
+
+  // Ventana para crear o cambiar una categoría
+  const CAT_EMOJIS = ["✈️", "🏠", "💼", "🛒", "💊", "🎂", "⚽", "📚", "🐶", "💰", "🚗", "🎉", "❤️", "🎵", "🍽️", "⭐"];
+  let catEditing = null, catEmoji = "⭐", catColor = "green", catDelArmed = false;
+  for (const e of CAT_EMOJIS) { const b = document.createElement("button"); b.type = "button"; b.textContent = e; b.dataset.e = e; b.setAttribute("aria-label", e); $("cEmojis").append(b); }
+  const markCat = () => {
+    for (const b of $("cEmojis").children) b.setAttribute("aria-pressed", String(b.dataset.e === catEmoji));
+    for (const b of $("cColors").children) b.setAttribute("aria-pressed", String(b.dataset.c === catColor));
+    $("catForm").style.setProperty("--c", `var(--note-${catColor})`);
+  };
+  $("cEmojis").addEventListener("click", (e) => { const b = e.target.closest("button[data-e]"); if (b) { catEmoji = b.dataset.e; markCat(); } });
+  $("cColors").addEventListener("click", (e) => { const b = e.target.closest("button[data-c]"); if (b) { catColor = b.dataset.c; markCat(); } });
+  function openCat(c) {
+    catEditing = c; catDelArmed = false;
+    $("cHeading").textContent = c ? "Categoría" : "Nueva categoría";
+    $("cName").value = c ? c.title : "";
+    catEmoji = c ? c.emoji || "⭐" : "⭐"; catColor = c ? c.color || "green" : "green";
+    $("cDelete").hidden = !c; $("cDelete").textContent = "Quitar categoría";
+    markCat(); $("catDlg").showModal();
+    setTimeout(() => $("cName").focus(), 30);
+  }
+  function createCategory(name, emoji, col) {
+    const c = { id: "cat-" + store.newId(), kind: CAT, title: name, emoji: emoji || "⭐", color: col || "green", createdAt: Date.now() };
+    store.save(c); return c;
+  }
+  $("cCancel").onclick = () => $("catDlg").close();
+  $("catForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    let name = $("cName").value.trim().replace(/\s+/g, " ").slice(0, 24);
+    if (!name) { $("cName").focus(); return; }
+    name = name.charAt(0).toUpperCase() + name.slice(1);
+    let c;
+    if (catEditing) {
+      c = { ...catEditing, title: name, emoji: catEmoji, color: catColor }; store.save(c);
+      // Los post-its de esa categoría se actualizan con el nombre y el dibujo nuevos.
+      const mine = notesAll().filter((i) => i.cat === c.id).map((i) => ({ ...i, catLabel: name, catEmoji: catEmoji }));
+      if (mine.length) store.saveMany(mine);
+    } else c = createCategory(name, catEmoji, catColor);
+    $("catDlg").close();
+    renderKinds();
+    if ($("editor").open) setCat(c.id);
+  });
+  $("cDelete").onclick = () => {
+    const c = catEditing; if (!c) return;
+    if (!catDelArmed) { catDelArmed = true; $("cDelete").textContent = "Pulsa otra vez: sus post-its pasan a Tarea"; return; }
+    const mine = notesAll().filter((i) => i.cat === c.id).map((i) => withCat(i, null));
+    if (mine.length) store.saveMany(mine, true);
+    store.remove(c.id);
+    $("catDlg").close();
+    if (cat === c.id) setKind("tarea", true);
+    renderKinds();
+    toast("Categoría quitada", mine.length ? "Sus post-its son ahora tareas." : c.title);
+  };
   $("eColors").addEventListener("click", (e) => { const b = e.target.closest("button[data-c]"); if (b) setColor(b.dataset.c); });
   $("eQuick").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-q]"); if (!b) return;
@@ -1485,7 +1612,9 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
     $("eAlert").value = ab === null ? "none" : String(ab);
     $("eAlert2").value = typeof src?.alert2 === "number" ? String(src.alert2) : "none";
     $("eRepeat").value = src?.repeat || "";
+    renderKinds();
     setKind(src?.kind || "tarea", !!src);
+    if (src && src.cat && state.items.has(src.cat)) setCat(src.cat, true);
     if (src) setColor(src.color || DEFAULT_COLOR[src.kind || "tarea"]);
     $("editor").showModal();
     setTimeout(() => $("eTitle").focus(), 30);
@@ -1527,7 +1656,9 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
     const alert2 = w == null || alertBefore == null || $("eAlert2").value === "none" ? null : Number($("eAlert2").value);
     const remindAt = remindFor(w, alertBefore, alert2);
     const base = editing || { id: store.newId(), createdAt: Date.now(), done: false, notifiedAt: null };
-    const item = { ...base, kind, title, place: kind === "cita" ? $("ePlace").value.trim() : "", notes: $("eNotes").value.trim(), at: w, alertBefore, alert2, remindAt, repeat: w ? $("eRepeat").value : "", checklist, color, notifiedAt: editing && editing.remindAt === remindAt ? editing.notifiedAt : null };
+    const c = cat ? state.items.get(cat) : null;
+    const item0 = { ...base, kind, title, place: kind === "cita" ? $("ePlace").value.trim() : "", notes: $("eNotes").value.trim(), at: w, alertBefore, alert2, remindAt, repeat: w ? $("eRepeat").value : "", checklist, color, notifiedAt: editing && editing.remindAt === remindAt ? editing.notifiedAt : null };
+    const item = withCat(item0, c);
     store.save(item);
     $("editor").close();
     if (!editing && remindAt && remindAt > Date.now()) toast("Clavado", "Te aviso " + relWhen(remindAt) + ".");
@@ -1639,15 +1770,36 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
       await setName(heard);
       crt.busy = false;
       return;
-    } crt.busy = true; $("led").classList.add("busy");
+    }
+    // «Crea la categoría viajes»
+    const mkCat = heard.match(/^\s*(crea(r)?|a[ñn]ade|haz|nueva|pon)\s+(la\s+|una\s+)?(nueva\s+)?categor[ií]a\s+(de\s+|llamada\s+)?(.+?)[.!]*\s*$/i);
+    if (mkCat) {
+      crt.busy = true;
+      await typeLine("> " + heard.toUpperCase(), "you", 10, instant);
+      let name = mkCat[6].trim().slice(0, 24); name = name.charAt(0).toUpperCase() + name.slice(1);
+      const found = categories().find((c) => norm(c.title) === norm(name));
+      if (found) await typeLine("YA TIENES LA CATEGORÍA " + name.toUpperCase() + ".", "", 12);
+      else {
+        createCategory(name, "⭐", "green");
+        await typeLine("CATEGORÍA " + name.toUpperCase() + " CREADA.", "", 12);
+        await typeLine("PUEDES CAMBIARLE EL DIBUJO Y EL COLOR", "dim", 10);
+        await typeLine("AL CREAR UN POST-IT.", "dim", 10);
+      }
+      crtLine("", "");
+      crt.busy = false;
+      return;
+    }
+    crt.busy = true; $("led").classList.add("busy");
     bootCrt();
     if (crt.draft) clearDraft();
     await typeLine("> " + heard.toUpperCase(), "you", 10, instant);
     const r = window.TablonParser ? window.TablonParser.parse(heard) : { kind: "tarea", title: heard, place: "", at: null, alertBefore: null, repeat: "", notes: "" };
     crt.draft = { id: "borrador-voz", ...r, color: DEFAULT_COLOR[r.kind], createdAt: Date.now() };
+    const guessed = r.kind === "tarea" ? guessCategory(heard) : null;
+    if (guessed) crt.draft = { ...withCat(crt.draft, guessed), color: guessed.color || crt.draft.color };
     const up = (x) => String(x).toUpperCase();
     const rows = [""];
-    rows.push("TIPO ....... " + up(KIND[r.kind]));
+    rows.push("TIPO ....... " + up(guessed ? guessed.title : KIND[r.kind]));
     rows.push("QUÉ ........ " + up(r.title));
     if (r.kind !== "nota") rows.push("CUÁNDO ..... " + (r.at ? up(fmtShort.format(r.at)) + " " + fmtTime.format(r.at) : "SIN FECHA"));
     if (r.place) rows.push("DÓNDE ...... " + up(r.place));

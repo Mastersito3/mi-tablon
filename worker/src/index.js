@@ -98,7 +98,6 @@ async function sendPush(env, sub, message) {
       "content-type": "application/octet-stream",
       ttl: "86400",
       urgency: "high",
-      topic: (message.tag || "aviso").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32) || "aviso",
     },
     body,
   });
@@ -162,7 +161,7 @@ function messageFor(it, tz) {
   } else if (when) body = "Ahora, " + fmt.format(new Date(when));
   if (it.place) body += (body ? " · " : "") + it.place;
   if (it.notes) body += (body ? "\n" : "") + it.notes.slice(0, 140);
-  const prefix = it.kind === "cita" ? "📅 " : it.kind === "nota" ? "📝 " : "📌 ";
+  const prefix = it.catEmoji ? it.catEmoji + " " : it.kind === "cita" ? "📅 " : it.kind === "nota" ? "📝 " : "📌 ";
   return { title: prefix + it.title, body: body || "Recordatorio de Mi Tablón", tag: it.id, url: "./" };
 }
 
@@ -239,7 +238,7 @@ function summaryMessage(list, prefs) {
   const fmt = new Intl.DateTimeFormat("es-ES", { timeZone: prefs.tz, hour: "2-digit", minute: "2-digit" });
   const hello = "☀️ Buenos días" + (prefs.name ? ", " + prefs.name : "");
   if (!list.length) return { title: hello, body: "Hoy no tienes nada apuntado. ¡Día libre!", tag: "resumen", url: "./" };
-  const lines = list.slice(0, 6).map(({ t, it }) => fmt.format(new Date(t)) + " " + (it.kind === "cita" ? "📅 " : "📌 ") + it.title);
+  const lines = list.slice(0, 6).map(({ t, it }) => fmt.format(new Date(t)) + " " + (it.catEmoji ? it.catEmoji + " " : it.kind === "cita" ? "📅 " : "📌 ") + it.title);
   if (list.length > 6) lines.push("y " + (list.length - 6) + " más");
   const n = list.length === 1 ? "Hoy tienes 1 cosa:" : `Hoy tienes ${list.length} cosas:`;
   return { title: hello, body: n + "\n" + lines.join("\n"), tag: "resumen", url: "./" };
@@ -293,7 +292,7 @@ function buildIcs(items) {
     const when = it.at ?? it.remindAt;
     if (!when || it.kind === "nota" || it.done) continue;
     const dur = it.kind === "cita" ? 60 : 30;
-    const prefix = it.kind === "cita" ? "📅 " : "📌 ";
+    const prefix = it.catEmoji ? it.catEmoji + " " : it.kind === "cita" ? "📅 " : "📌 ";
     lines.push("BEGIN:VEVENT");
     lines.push("UID:" + it.id + "@mi-tablon");
     lines.push("DTSTAMP:" + now);
