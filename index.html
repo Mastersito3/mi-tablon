@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,shrink-to-fit=no">
 <title>Mi Tablón</title>
 <meta name="theme-color" content="#6b4a2b">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -233,7 +233,7 @@ dialog::backdrop { background: rgb(30 18 8 / .55); }
 .toast .pin { --pin: var(--pin-blue); }
 body:not([data-screen="board"]) .slip { display: none !important; }
 /* ---------- Pared con varios tablones de corcho (pestaña Tablones) ---------- */
-body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) {
+body.wallmode-antiguo {
   background-color: #ddd1bb;
   background-image:
     radial-gradient(circle at 30% 40%, rgb(255 255 255 / .18) 0 1px, transparent 1.4px),
@@ -248,8 +248,9 @@ body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) {
 .wall-bar .hint { font: 400 15px/1.3 var(--font-hand); color: var(--ink-soft); flex: 1 1 220px; }
 .wall { position: relative; min-height: 300px; }
 /* Un solo corcho muy grande, por el que te mueves con el dedo */
-.bigvp { position: relative; height: max(380px, calc(100dvh - 190px)); overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; border-radius: 4px; box-shadow: 0 18px 26px -10px rgb(0 0 0 / .55); touch-action: pan-x pan-y; }
-.bigvp .cb { position: relative; left: 0; top: 0; }
+/* El corcho es toda la pantalla: la página entera se desplaza, sin recuadro ni marco. */
+.bigvp { position: relative; }
+.bigvp .cb.big { position: relative; left: 0; top: 0; border: 0; border-image: none; background: none; box-shadow: none; }
 .cb {
   position: absolute; border: 14px solid #74491f;
   border-image: linear-gradient(135deg, #9a6838, #6a4220 30%, #8c5c30 55%, #5a3818 80%, #8a5a2e) 1;
@@ -282,7 +283,6 @@ body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) {
 .cb .note .txt { display: none; }
 .cb .note .place { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cb .note h3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
 .cb .note.lifted { z-index: 90; transition: none; box-shadow: 0 1px 1px rgb(0 0 0 / .12), 10px 26px 26px -8px rgb(0 0 0 / .5); pointer-events: none; }
 .cb .note:hover { transform: rotate(var(--r, 0deg)); }
 .cb .empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px; font: 400 17px/1.3 var(--font-hand); color: rgb(255 248 235 / .9); text-shadow: 0 1px 2px rgb(0 0 0 / .45); pointer-events: none; }
@@ -1309,7 +1309,15 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
   // Cada post-it guarda spot = { x, y } en píxeles dentro del corcho. Los que estaban en
   // los tablones de antes conservan su colocación; los nuevos se clavan en la zona que estás viendo.
   const BIG_W = 2400, BIG_H = 1800;
-  const bigScroll = { x: 0, y: 0, set: false };
+  const bigScroll = { x: 0, y: 0, corkX: 22, corkY: 400 };
+  // La página hace de «ventana» sobre el corcho.
+  const pg = {
+    get scrollLeft() { return window.scrollX; }, set scrollLeft(v) { window.scrollTo(v, window.scrollY); },
+    get scrollTop() { return window.scrollY; }, set scrollTop(v) { window.scrollTo(window.scrollX, v); },
+    get clientWidth() { return window.innerWidth; },
+    getBoundingClientRect() { return { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight - 110 }; },
+  };
+  window.addEventListener("scroll", () => { if (state.view === "tablones" && screen === "board" && document.querySelector(".bigvp")) { bigScroll.x = scrollX; bigScroll.y = scrollY; } }, { passive: true });
   function bigPlace(W, vp) {
     const nw = noteW(W), open = notesAll().filter((i) => !i.done);
     const taken = open.filter((i) => i.spot).map((i) => ({ x: i.spot.x, y: i.spot.y }));
@@ -1323,7 +1331,7 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
         const r = boardRect(b, W), room = Math.max(1, r.w - FRAME * 2 - nw);
         spot = { x: Math.round(r.x + FRAME + posX(it.pos, room)) + 20, y: Math.round(r.y + FRAME + it.pos.y) + 20 };
       } else {
-        const ox = Math.round(bigScroll.x) + 20, oy = Math.round(bigScroll.y) + 24;
+        const ox = Math.max(0, Math.round(bigScroll.x - bigScroll.corkX)) + 20, oy = Math.max(0, Math.round(bigScroll.y - bigScroll.corkY)) + 24;
         const cols = Math.max(1, Math.floor((vw - 30) / (nw + GAP)));
         outer: for (let row = 0; row < 60; row++) for (let c = 0; c < cols + 4; c++) {
           const x = ox + (c % (cols + 4)) * (nw + GAP), y = oy + row * (NOTE_H + 10);
@@ -1338,11 +1346,9 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
     if (fix.length) store.saveMany(fix, true);
   }
   function renderBig(board, now) {
-    const old = board.querySelector(".bigvp") || document.querySelector(".bigvp");
-    if (old) { bigScroll.x = old.scrollLeft; bigScroll.y = old.scrollTop; }
     board.textContent = "";
     const W = wallWidth();
-    bigPlace(W, old);
+    bigPlace(W, pg);
     const bar = document.createElement("div"); bar.className = "wall-bar";
     const nb = document.createElement("button"); nb.type = "button"; nb.className = "btn ink small"; nb.textContent = "+ Post-it"; nb.onclick = () => openEditor(null);
     const home = document.createElement("button"); home.type = "button"; home.className = "btn small"; home.textContent = "Ir al principio";
@@ -1351,7 +1357,7 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
     bar.append(nb, home, hint);
     if (!notesAll().length) { const ex = document.createElement("button"); ex.type = "button"; ex.className = "btn small"; ex.textContent = "Probar con ejemplos"; ex.onclick = addExamples; bar.append(ex); }
     const vp = document.createElement("div"); vp.className = "bigvp";
-    const cork = document.createElement("div"); cork.className = "cb";
+    const cork = document.createElement("div"); cork.className = "cb big";
     Object.assign(cork.style, { width: BIG_W + "px", height: BIG_H + "px" });
     const nw = noteW(W);
     const notes = notesAll().filter((i) => !i.done && i.spot);
@@ -1359,13 +1365,13 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
     for (const it of notes) {
       const n = postit(it, now, true);
       Object.assign(n.style, { left: it.spot.x + "px", top: it.spot.y + "px", width: nw + "px" });
-      dragBig(n, it, vp, cork);
+      dragBig(n, it, pg, cork);
       cork.append(n);
     }
     vp.append(cork); board.append(bar, vp);
-    vp.scrollLeft = bigScroll.x; vp.scrollTop = bigScroll.y;
-    vp.addEventListener("scroll", () => { bigScroll.x = vp.scrollLeft; bigScroll.y = vp.scrollTop; }, { passive: true });
-    home.onclick = () => vp.scrollTo({ left: 0, top: 0, behavior: "smooth" });
+    window.scrollTo(bigScroll.x, bigScroll.y);
+    requestAnimationFrame(() => { const r = cork.getBoundingClientRect(); bigScroll.corkX = r.left + scrollX; bigScroll.corkY = r.top + scrollY; });
+    home.onclick = () => window.scrollTo({ left: 0, top: 0, behavior: "smooth" });
   }
   // Arrastrar un post-it por el corcho grande: con el dedo, manteniéndolo pulsado.
   function dragBig(n, it, vp, cork) {
