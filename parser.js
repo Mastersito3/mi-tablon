@@ -191,7 +191,7 @@
 
     // ---- Lista con casillas: «lista de la compra: leche, pan y huevos»
     let checklist = [];
-    const LIST_START = /^(lista|la lista|compra|comprar|la compra|hacer la compra|llevar|maleta|cosas)\b/i;
+    const LIST_START = /^(lista|la lista|una lista|haz una lista|compra|comprar|la compra|hacer la compra|llevar|maleta|cosas|para)\b/i;
     let listTitle = t, listText = "";
     const colonT = t.indexOf(":");
     if (colonT > -1) { listTitle = t.slice(0, colonT).trim(); listText = t.slice(colonT + 1).trim(); }
@@ -202,6 +202,8 @@
       t = listTitle.charAt(0).toUpperCase() + listTitle.slice(1);
       if (listText === notes) notes = "";
     }
+    // Una lista sin fecha es solo para ir tachando: sin avisos.
+    if (checklist.length && at == null) { kind = "nota"; alertBefore = null; alert2 = null; repeat = ""; }
 
     return { kind, title: t, place, at, alertBefore, alert2, repeat, notes, checklist };
   }

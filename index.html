@@ -581,7 +581,7 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
           </label>
         </div>
       </div>
-      <label>Notas
+      <label id="notesWrap">Notas
         <textarea id="eNotes" maxlength="3000" placeholder="Llevar la tarjeta sanitaria, en ayunas…"></textarea>
       </label>
       <div class="fields" id="eListWrap">
@@ -1145,6 +1145,7 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
     const c = catOf(it);
     if (c) return (c.emoji ? c.emoji + " " : "") + c.title;
     if (it.cat && it.catLabel) return (it.catEmoji ? it.catEmoji + " " : "") + it.catLabel;
+    if (it.kind === "nota" && it.checklist?.length) return "Lista";
     return KIND[it.kind || "tarea"];
   }
   const norm = (t) => String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -1492,17 +1493,18 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
   }
 
   // ---------- Editor ----------
-  let editing = null, kind = "tarea", color = "yellow", delArmed = false, cat = null;
+  let editing = null, kind = "tarea", color = "yellow", delArmed = false, cat = null, listMode = false;
   function renderKinds() {
     const box = $("eKinds"); box.textContent = "";
     const mk = (label, attrs) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; for (const [k, v] of Object.entries(attrs)) b.dataset[k] = v; box.append(b); return b; };
     for (const k of ["tarea", "cita", "nota"]) mk(KIND[k], { kind: k });
+    mk("☑ Lista", { kind: "lista" });
     for (const c of categories()) mk((c.emoji ? c.emoji + " " : "") + c.title, { cat: c.id });
     const add = mk("+ Nueva", { add: "1" }); add.className = "add"; add.setAttribute("aria-label", "Crear una categoría"); add.title = "Crear una categoría";
     markKinds();
   }
   function markKinds() {
-    for (const b of $("eKinds").querySelectorAll("button")) b.setAttribute("aria-pressed", String(cat ? b.dataset.cat === cat : (b.dataset.kind === kind && !b.dataset.cat)));
+    for (const b of $("eKinds").querySelectorAll("button")) b.setAttribute("aria-pressed", String(cat ? b.dataset.cat === cat : (b.dataset.kind === (listMode ? "lista" : kind) && !b.dataset.cat)));
   }
   function setCat(id, keepColor) {
     const c = state.items.get(id); if (!c) return;
@@ -1511,10 +1513,14 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
     if (!keepColor) setColor(c.color || "yellow");
   }
   function setKind(k, keepColor) {
+    // «Lista»: una nota con casillas, sin fecha ni avisos; solo cosas para ir tachando.
+    listMode = k === "lista"; if (listMode) k = "nota";
     kind = k; cat = null;
     markKinds();
+    $("notesWrap").hidden = listMode;
     $("placeWrap").hidden = k !== "cita";
     $("whenWrap").hidden = k === "nota";
+    if (listMode) { $("eTitle").placeholder = "Cosas para la casa nueva"; if (!keepColor) setColor("green"); return; }
     $("eTitle").placeholder = { tarea: "Llamar al dentista", cita: "Cita con el médico", nota: "Ideas para el finde" }[k];
     if (!keepColor) setColor(DEFAULT_COLOR[k]);
     if (k === "cita" && !$("eDate").value) { $("eDate").value = toDateInput(at(1, 0)); $("eTime").value = "10:00"; $("eAlert").value = "60"; $("eAlert2").value = "1440"; }
@@ -1613,7 +1619,7 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
     $("eAlert2").value = typeof src?.alert2 === "number" ? String(src.alert2) : "none";
     $("eRepeat").value = src?.repeat || "";
     renderKinds();
-    setKind(src?.kind || "tarea", !!src);
+    setKind(src?.kind === "nota" && src.checklist?.length && !src.notes ? "lista" : src?.kind || "tarea", !!src);
     if (src && src.cat && state.items.has(src.cat)) setCat(src.cat, true);
     if (src) setColor(src.color || DEFAULT_COLOR[src.kind || "tarea"]);
     $("editor").showModal();
@@ -1799,7 +1805,7 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
     if (guessed) crt.draft = { ...withCat(crt.draft, guessed), color: guessed.color || crt.draft.color };
     const up = (x) => String(x).toUpperCase();
     const rows = [""];
-    rows.push("TIPO ....... " + up(guessed ? guessed.title : KIND[r.kind]));
+    rows.push("TIPO ....... " + up(guessed ? guessed.title : r.kind === "nota" && r.checklist?.length ? "Lista" : KIND[r.kind]));
     rows.push("QUÉ ........ " + up(r.title));
     if (r.kind !== "nota") rows.push("CUÁNDO ..... " + (r.at ? up(fmtShort.format(r.at)) + " " + fmtTime.format(r.at) : "SIN FECHA"));
     if (r.place) rows.push("DÓNDE ...... " + up(r.place));
