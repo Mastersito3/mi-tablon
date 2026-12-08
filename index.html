@@ -248,9 +248,31 @@ body.wallmode-antiguo {
 .wall-bar .hint { font: 400 15px/1.3 var(--font-hand); color: var(--ink-soft); flex: 1 1 220px; }
 .wall { position: relative; min-height: 300px; }
 /* Un solo corcho muy grande, por el que te mueves con el dedo */
-/* El corcho es toda la pantalla: la página entera se desplaza, sin recuadro ni marco. */
-.bigvp { position: relative; }
-.bigvp .cb.big { position: relative; left: 0; top: 0; border: 0; border-image: none; background: none; box-shadow: none; }
+/* Vista Corcho («Libreta»): arriba y abajo, papel de libreta fijo; en medio, el corcho, que se recorre con el dedo. */
+.bigvp { position: fixed; left: 0; right: 0; top: var(--headH, 180px); bottom: var(--dockH, 80px); overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; z-index: 1; }
+.bigvp .cb.big { position: relative; left: 0; top: 0; border: 0; border-image: none; box-shadow: none; }
+body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) { overflow: hidden; }
+body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) .head {
+  position: fixed; left: 0; right: 0; top: 0; z-index: 20; display: block;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px));
+  background: #fbf8f1; background-image: repeating-linear-gradient(to bottom, transparent 0 25px, rgb(31 58 138 / .12) 25px 26px);
+  border-bottom: 3px solid #d9cdb5; box-shadow: 0 2px 6px rgb(0 0 0 / .18);
+}
+body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) .head .card { background: none; box-shadow: none; transform: none; padding: 0; }
+body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) .head .card .pin, body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) .head .status { display: none; }
+body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) .head h1 { font-size: 32px; margin: 0; }
+body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) nav.tabs { margin-top: 8px; }
+body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) nav.tabs button { clip-path: none; box-shadow: none; background: transparent; border: 2px solid var(--ink); border-radius: 999px; padding: 5px 12px; font: 600 13px/1 var(--font-ui); transform: none; }
+body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) nav.tabs button[aria-selected="true"] { background: var(--ink); color: #fff; }
+body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) nav.tabs button[aria-selected="true"] .n { color: #fff; }
+body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) .head .wall-bar { margin: 10px 0 0; gap: 8px; }
+body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) .slip, body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) .foot-note { display: none !important; }
+.head .wall-bar { display: none; }
+body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) .head .wall-bar { display: flex; }
+/* Barra de abajo: papel claro, en toda la app */
+nav.dock.dock { background: #fbf8f1; border-top: 3px solid #d9cdb5; box-shadow: 0 -2px 6px rgb(0 0 0 / .15); }
+nav.dock button { color: #5e5143; }
+nav.dock button[aria-selected="true"] { background: #fff08a; color: var(--ink); }
 .cb {
   position: absolute; border: 14px solid #74491f;
   border-image: linear-gradient(135deg, #9a6838, #6a4220 30%, #8c5c30 55%, #5a3818 80%, #8a5a2e) 1;
@@ -1317,7 +1339,7 @@ body.wallmode-antiguo {
     get clientWidth() { return window.innerWidth; },
     getBoundingClientRect() { return { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight - 110 }; },
   };
-  window.addEventListener("scroll", () => { if (state.view === "tablones" && screen === "board" && document.querySelector(".bigvp")) { bigScroll.x = scrollX; bigScroll.y = scrollY; } }, { passive: true });
+
   function bigPlace(W, vp) {
     const nw = noteW(W), open = notesAll().filter((i) => !i.done);
     const taken = open.filter((i) => i.spot).map((i) => ({ x: i.spot.x, y: i.spot.y }));
@@ -1348,13 +1370,14 @@ body.wallmode-antiguo {
   function renderBig(board, now) {
     board.textContent = "";
     const W = wallWidth();
-    bigPlace(W, pg);
+    const oldVp = document.querySelector(".bigvp"); if (oldVp) { bigScroll.x = oldVp.scrollLeft; bigScroll.y = oldVp.scrollTop; }
+    bigPlace(W, { clientWidth: window.innerWidth });
     const bar = document.createElement("div"); bar.className = "wall-bar";
     const nb = document.createElement("button"); nb.type = "button"; nb.className = "btn ink small"; nb.textContent = "+ Post-it"; nb.onclick = () => openEditor(null);
     const home = document.createElement("button"); home.type = "button"; home.className = "btn small"; home.textContent = "Ir al principio";
-    const hint = document.createElement("span"); hint.className = "hint";
-    hint.textContent = "Desliza el dedo para moverte por el corcho. Mantén pulsado un post-it para cambiarlo de sitio.";
-    bar.append(nb, home, hint);
+    const cfg = document.createElement("button"); cfg.type = "button"; cfg.className = "btn small"; cfg.textContent = "Ajustes"; cfg.onclick = () => $("settingsBtn").click();
+    bar.append(nb, home, cfg);
+    if (!$("permSlip").hidden) { const pb = document.createElement("button"); pb.type = "button"; pb.className = "btn small"; pb.textContent = "Activar avisos"; pb.onclick = () => $("permBtn").click(); bar.append(pb); }
     if (!notesAll().length) { const ex = document.createElement("button"); ex.type = "button"; ex.className = "btn small"; ex.textContent = "Probar con ejemplos"; ex.onclick = addExamples; bar.append(ex); }
     const vp = document.createElement("div"); vp.className = "bigvp";
     const cork = document.createElement("div"); cork.className = "cb big";
@@ -1365,13 +1388,17 @@ body.wallmode-antiguo {
     for (const it of notes) {
       const n = postit(it, now, true);
       Object.assign(n.style, { left: it.spot.x + "px", top: it.spot.y + "px", width: nw + "px" });
-      dragBig(n, it, pg, cork);
+      dragBig(n, it, vp, cork);
       cork.append(n);
     }
-    vp.append(cork); board.append(bar, vp);
-    window.scrollTo(bigScroll.x, bigScroll.y);
-    requestAnimationFrame(() => { const r = cork.getBoundingClientRect(); bigScroll.corkX = r.left + scrollX; bigScroll.corkY = r.top + scrollY; });
-    home.onclick = () => window.scrollTo({ left: 0, top: 0, behavior: "smooth" });
+    vp.append(cork); board.append(vp);
+    const head = document.querySelector(".head"); head.querySelector(".wall-bar")?.remove(); head.append(bar);
+    const sizes = () => { document.body.style.setProperty("--headH", head.offsetHeight + "px"); document.body.style.setProperty("--dockH", $("dock").offsetHeight + "px"); };
+    sizes(); requestAnimationFrame(sizes);
+    bigScroll.corkX = 0; bigScroll.corkY = 0;
+    vp.scrollLeft = bigScroll.x; vp.scrollTop = bigScroll.y;
+    vp.addEventListener("scroll", () => { bigScroll.x = vp.scrollLeft; bigScroll.y = vp.scrollTop; }, { passive: true });
+    home.onclick = () => vp.scrollTo({ left: 0, top: 0, behavior: "smooth" });
   }
   // Arrastrar un post-it por el corcho grande: con el dedo, manteniéndolo pulsado.
   function dragBig(n, it, vp, cork) {
