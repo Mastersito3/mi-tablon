@@ -257,7 +257,11 @@ body.wallmode-antiguo {
 /* Vista Corcho («Libreta»): arriba y abajo, papel de libreta fijo; en medio, el corcho, que se recorre con el dedo. */
 .bigvp { position: fixed; left: 0; right: 0; top: var(--headH, 180px); bottom: var(--dockH, 80px); overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; z-index: 1; }
 .bigvp .cb.big { position: relative; left: 0; top: 0; border: 0; border-image: none; box-shadow: none; }
-body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) { overflow: hidden; }
+/* iPhone (app instalada): si la página es corta, iOS deja una franja sin pintar abajo. Con la página un poco más alta que la pantalla
+   (como en Calendario y Asistente) la ventana ocupa la pantalla entera y la barra llega al borde. */
+html { min-height: calc(100% + env(safe-area-inset-top, 0px)); }
+body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) { min-height: calc(100vh + env(safe-area-inset-top, 0px)); overscroll-behavior: none; }
+html:has(body.wallmode:not([data-screen="cal"]):not([data-screen="voice"])) { overscroll-behavior: none; }
 body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) .head {
   position: fixed; left: 0; right: 0; top: 0; z-index: 20; display: block;
   padding: calc(14px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px));
