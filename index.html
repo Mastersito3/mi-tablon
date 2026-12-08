@@ -247,6 +247,9 @@ body.wallmode:not([data-screen="cal"]):not([data-screen="voice"]) {
 .wall-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 26px; }
 .wall-bar .hint { font: 400 15px/1.3 var(--font-hand); color: var(--ink-soft); flex: 1 1 220px; }
 .wall { position: relative; min-height: 300px; }
+/* Un solo corcho muy grande, por el que te mueves con el dedo */
+.bigvp { position: relative; height: max(380px, calc(100dvh - 190px)); overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; border-radius: 4px; box-shadow: 0 18px 26px -10px rgb(0 0 0 / .55); touch-action: pan-x pan-y; }
+.bigvp .cb { position: relative; left: 0; top: 0; }
 .cb {
   position: absolute; border: 14px solid #74491f;
   border-image: linear-gradient(135deg, #9a6838, #6a4220 30%, #8c5c30 55%, #5a3818 80%, #8a5a2e) 1;
@@ -423,7 +426,7 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
       </div>
     </div>
     <nav class="tabs" id="tabs" role="tablist" aria-label="Qué ver">
-      <button role="tab" data-view="tablones" aria-selected="true">Tablones</button>
+      <button role="tab" data-view="tablones" aria-selected="true">Corcho</button>
       <button role="tab" data-view="todo" aria-selected="false">Todo<span class="n" id="n-todo"></span></button>
       <button role="tab" data-view="hoy" aria-selected="false">Hoy<span class="n" id="n-hoy"></span></button>
       <button role="tab" data-view="citas" aria-selected="false">Citas<span class="n" id="n-citas"></span></button>
@@ -1100,7 +1103,7 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
     board.classList.toggle("walled", state.view === "tablones");
     if (!state.store) { board.append(slip("Cargando tu tablón…", "")); return; }
     const groups = sections();
-    if (state.view === "tablones") { renderWall(board, now); $("footNote").textContent = API ? "Tu tablón se guarda en tu móvil y en tu servidor de avisos." : "Tu tablón se guarda en este dispositivo."; return; }
+    if (state.view === "tablones") { renderBig(board, now); $("footNote").textContent = API ? "Tu tablón se guarda en tu móvil y en tu servidor de avisos." : "Tu tablón se guarda en este dispositivo."; return; }
     const showPad = state.view !== "hechas";
 
     if (!groups.length) {
@@ -1297,7 +1300,115 @@ body.wallmode .foot-note { color: var(--ink-soft); text-shadow: none; }
         dragging = null; setTimeout(() => { n._dragged = false; }, 60);
         drop(n, it, ev ? ev.clientX : cx, ev ? ev.clientY : cy);
       };
-      const cancel = () => { clearTimeout(timer); cancelAnimationFrame(raf); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", end); window.removeEventListener("pointercancel", cancel); dragging = null; n._dragged = false; render(); };
+      const cancel = () => { clearTimeout(timer); cancelAnimationFrame(raf); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", end); window.removeEventListener("pointercancel", cancel); dragging = null; n._dragged = false; if (lifted) render(); };
+      window.addEventListener("pointermove", move); window.addEventListener("pointerup", end); window.addEventListener("pointercancel", cancel);
+    });
+  }
+
+  // ---------- Un solo corcho grande ----------
+  // Cada post-it guarda spot = { x, y } en píxeles dentro del corcho. Los que estaban en
+  // los tablones de antes conservan su colocación; los nuevos se clavan en la zona que estás viendo.
+  const BIG_W = 2400, BIG_H = 1800;
+  const bigScroll = { x: 0, y: 0, set: false };
+  function bigPlace(W, vp) {
+    const nw = noteW(W), open = notesAll().filter((i) => !i.done);
+    const taken = open.filter((i) => i.spot).map((i) => ({ x: i.spot.x, y: i.spot.y }));
+    const free = (x, y) => !taken.some((r) => x < r.x + nw + 8 && r.x < x + nw + 8 && y < r.y + NOTE_H && r.y < y + NOTE_H);
+    const vw = vp ? vp.clientWidth : Math.min(W, 900);
+    const fix = [];
+    for (const it of open.filter((i) => !i.spot).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))) {
+      let spot = null;
+      const b = it.pos && boardsAll().find((x) => x.id === it.pos.b);
+      if (b) { // venía de uno de los tablones de antes
+        const r = boardRect(b, W), room = Math.max(1, r.w - FRAME * 2 - nw);
+        spot = { x: Math.round(r.x + FRAME + posX(it.pos, room)) + 20, y: Math.round(r.y + FRAME + it.pos.y) + 20 };
+      } else {
+        const ox = Math.round(bigScroll.x) + 20, oy = Math.round(bigScroll.y) + 24;
+        const cols = Math.max(1, Math.floor((vw - 30) / (nw + GAP)));
+        outer: for (let row = 0; row < 60; row++) for (let c = 0; c < cols + 4; c++) {
+          const x = ox + (c % (cols + 4)) * (nw + GAP), y = oy + row * (NOTE_H + 10);
+          if (x + nw > BIG_W - 20 || y + NOTE_H > BIG_H - 10) continue;
+          if (free(x, y)) { spot = { x, y }; break outer; }
+        }
+        spot = spot || { x: 20, y: 24 };
+      }
+      spot.x = Math.max(0, Math.min(BIG_W - nw - 28, spot.x)); spot.y = Math.max(8, Math.min(BIG_H - NOTE_H, spot.y));
+      taken.push(spot); fix.push({ ...it, spot });
+    }
+    if (fix.length) store.saveMany(fix, true);
+  }
+  function renderBig(board, now) {
+    const old = board.querySelector(".bigvp") || document.querySelector(".bigvp");
+    if (old) { bigScroll.x = old.scrollLeft; bigScroll.y = old.scrollTop; }
+    board.textContent = "";
+    const W = wallWidth();
+    bigPlace(W, old);
+    const bar = document.createElement("div"); bar.className = "wall-bar";
+    const nb = document.createElement("button"); nb.type = "button"; nb.className = "btn ink small"; nb.textContent = "+ Post-it"; nb.onclick = () => openEditor(null);
+    const home = document.createElement("button"); home.type = "button"; home.className = "btn small"; home.textContent = "Ir al principio";
+    const hint = document.createElement("span"); hint.className = "hint";
+    hint.textContent = "Desliza el dedo para moverte por el corcho. Mantén pulsado un post-it para cambiarlo de sitio.";
+    bar.append(nb, home, hint);
+    if (!notesAll().length) { const ex = document.createElement("button"); ex.type = "button"; ex.className = "btn small"; ex.textContent = "Probar con ejemplos"; ex.onclick = addExamples; bar.append(ex); }
+    const vp = document.createElement("div"); vp.className = "bigvp";
+    const cork = document.createElement("div"); cork.className = "cb";
+    Object.assign(cork.style, { width: BIG_W + "px", height: BIG_H + "px" });
+    const nw = noteW(W);
+    const notes = notesAll().filter((i) => !i.done && i.spot);
+    if (!notes.length) { const e = document.createElement("div"); e.className = "empty"; e.style.inset = "0 auto auto 0"; e.style.width = Math.min(W, 420) + "px"; e.style.height = "300px"; e.textContent = "Tu corcho está vacío. Pulsa «+ Post-it» para clavar el primero."; cork.append(e); }
+    for (const it of notes) {
+      const n = postit(it, now, true);
+      Object.assign(n.style, { left: it.spot.x + "px", top: it.spot.y + "px", width: nw + "px" });
+      dragBig(n, it, vp, cork);
+      cork.append(n);
+    }
+    vp.append(cork); board.append(bar, vp);
+    vp.scrollLeft = bigScroll.x; vp.scrollTop = bigScroll.y;
+    vp.addEventListener("scroll", () => { bigScroll.x = vp.scrollLeft; bigScroll.y = vp.scrollTop; }, { passive: true });
+    home.onclick = () => vp.scrollTo({ left: 0, top: 0, behavior: "smooth" });
+  }
+  // Arrastrar un post-it por el corcho grande: con el dedo, manteniéndolo pulsado.
+  function dragBig(n, it, vp, cork) {
+    n.addEventListener("click", (e) => { if (n._dragged) { e.stopPropagation(); e.preventDefault(); } }, true);
+    n.addEventListener("pointerdown", (e) => {
+      if (e.button > 0 || e.target.closest(".chk, .done-btn")) return;
+      const sx = e.clientX, sy = e.clientY, sL = vp.scrollLeft, sT = vp.scrollTop, touch = e.pointerType !== "mouse";
+      let lifted = false, cx = sx, cy = sy, timer = null, raf = 0;
+      const off = () => { clearTimeout(timer); cancelAnimationFrame(raf); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", end); window.removeEventListener("pointercancel", cancel); };
+      const place = () => { n.style.transform = `translate(${cx - sx + vp.scrollLeft - sL}px, ${cy - sy + vp.scrollTop - sT}px) rotate(0deg) scale(1.06)`; };
+      const lift = () => {
+        lifted = true; dragging = n; n._dragged = true; n.classList.add("lifted");
+        try { n.setPointerCapture(e.pointerId); } catch {}
+        if (navigator.vibrate) navigator.vibrate(15);
+        const loop = () => { // al llevarlo al borde, el corcho se desplaza solo
+          const r = vp.getBoundingClientRect(), edge = 50, sp = 10;
+          if (cx > r.right - edge) vp.scrollLeft += sp; else if (cx < r.left + edge) vp.scrollLeft -= sp;
+          if (cy > r.bottom - edge) vp.scrollTop += sp; else if (cy < r.top + edge) vp.scrollTop -= sp;
+          place(); raf = requestAnimationFrame(loop);
+        };
+        raf = requestAnimationFrame(loop);
+      };
+      if (touch) timer = setTimeout(lift, 380);
+      const move = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        cx = ev.clientX; cy = ev.clientY;
+        if (!lifted) {
+          const d = Math.hypot(cx - sx, cy - sy);
+          if (touch && d > 10) off(); // era un desplazamiento del corcho
+          else if (!touch && d > 5) lift();
+          return;
+        }
+        place();
+      };
+      const end = () => {
+        off(); if (!lifted) return;
+        dragging = null; setTimeout(() => { n._dragged = false; }, 60);
+        const cr = cork.getBoundingClientRect(), nr = n.getBoundingClientRect(), nw = n.offsetWidth;
+        const x = Math.round(nr.left + (nr.width - nw) / 2 - cr.left), y = Math.round(nr.top + nr.height * 0.03 - cr.top);
+        const cur = state.items.get(it.id) || it;
+        store.save({ ...cur, spot: { x: Math.max(0, Math.min(BIG_W - nw - 28, x)), y: Math.max(8, Math.min(BIG_H - NOTE_H, y)) } });
+      };
+      const cancel = () => { off(); dragging = null; n._dragged = false; if (lifted) render(); };
       window.addEventListener("pointermove", move); window.addEventListener("pointerup", end); window.addEventListener("pointercancel", cancel);
     });
   }
